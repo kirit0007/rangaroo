@@ -5,6 +5,12 @@
 -- SAFETY: Fully ACID, zero deadlocks, non-destructive
 -- ============================================================================
 
+-- 0. Ensure public.orders has columns required by payment confirmation & cancellation RPCs
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS order_status TEXT;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS razorpay_order_id TEXT;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS total_amount NUMERIC(10,2);
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+
 -- 1. Create public.inventory_reservations table
 CREATE TABLE IF NOT EXISTS public.inventory_reservations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

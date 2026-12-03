@@ -30,6 +30,7 @@ import toast from 'react-hot-toast';
 import { useAdminStore } from '@/store/adminStore';
 import { useAdminSession } from '@/lib/admin/useAdminSession';
 import { Order, OrderStatus } from '@/types';
+import { OrdersDataTable } from '@/components/admin/OrdersDataTable';
 
 export default function OrdersAdminPage() {
   const orders = useAdminStore((state) => state.orders);
@@ -40,6 +41,12 @@ export default function OrdersAdminPage() {
   const canRefund = hasPermission('orders.refund');
   const canCancel = hasPermission('orders.cancel');
   const canFulfill = hasPermission('orders.fulfill');
+  const handleBulkUpdateStatus = async (selected: Order[], nextStatus: OrderStatus) => {
+    for (const ord of selected) {
+      await updateOrderStatus(ord.id, nextStatus);
+    }
+    toast.success(`Updated ${selected.length} order(s) to ${nextStatus}`);
+  };
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -168,171 +175,13 @@ export default function OrdersAdminPage() {
         </div>
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-stone-200/80 shadow-2xs flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Search by order number, customer name, or email..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 bg-[#FAF5EE]/60 border border-stone-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#C85A32]"
-          />
-        </div>
-
-        <div className="flex items-center space-x-2 shrink-0">
-          <span className="text-xs text-stone-500 font-semibold uppercase font-outfit">Status:</span>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 bg-[#FAF5EE]/60 border border-stone-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#C85A32]"
-          >
-            <option value="all">All Statuses ({orders.length})</option>
-            <option value="pending">Pending</option>
-            <option value="processing">Processing</option>
-            <option value="shipped">Shipped</option>
-            <option value="delivered">Delivered</option>
-            <option value="cancelled">Cancelled</option>
-            <option value="refunded">Refunded</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Orders Table */}
-      <div className="bg-white rounded-3xl border border-stone-200/80 shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs font-body">
-            <thead className="bg-[#FAF5EE] text-stone-600 font-semibold uppercase text-[10px] tracking-wider border-b border-stone-200/80">
-              <tr>
-                <th className="px-4 py-3">Order #</th>
-                <th className="px-4 py-3">Customer</th>
-                <th className="px-4 py-3">Placed At</th>
-                <th className="px-4 py-3">Items</th>
-                <th className="px-4 py-3">Total Amount</th>
-                <th className="px-4 py-3">Payment</th>
-                <th className="px-4 py-3">Fulfillment</th>
-                <th className="px-4 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {filteredOrders.map((order) => {
-                const isPaid = order.paymentStatus === 'paid';
-                const isRefunded = order.paymentStatus === 'refunded' || order.status === 'refunded';
-
-                return (
-                  <tr key={order.id} className="hover:bg-[#FAF5EE]/40 transition-colors">
-                    {/* Order ID & Inventory Conflict Badge if any */}
-                    <td className="px-4 py-3.5">
-                      <div className="font-mono font-bold text-stone-900 text-sm">
-                        {order.orderNumber || order.id.slice(0, 8)}
-                      </div>
-                      {order.cancelRequested && (
-                        <span className="inline-flex items-center text-[10px] text-red-600 font-semibold mt-0.5">
-                          <BadgeAlert className="w-3 h-3 mr-0.5" /> Cancel Requested
-                        </span>
-                      )}
-                    </td>
-
-                    {/* Customer Info */}
-                    <td className="px-4 py-3.5">
-                      <div className="font-semibold text-stone-900">
-                        {order.shippingAddress?.fullName || 'Customer'}
-                      </div>
-                      <div className="text-[11px] text-stone-400 truncate max-w-xs">
-                        {order.customerEmail || order.shippingAddress?.email || 'guest@rangaroo.store'}
-                      </div>
-                    </td>
-
-                    {/* Date */}
-                    <td className="px-4 py-3.5 text-stone-500 whitespace-nowrap" suppressHydrationWarning>
-                      {order.createdAt ? new Date(order.createdAt).toLocaleDateString() : 'Recent'}
-                    </td>
-
-                    {/* Items Count */}
-                    <td className="px-4 py-3.5 text-stone-700">
-                      <span className="font-semibold">{order.items?.length || 1}</span> item(s)
-                    </td>
-
-                    {/* Total */}
-                    <td className="px-4 py-3.5">
-                      <div className="font-bold font-outfit text-stone-900 text-sm">
-                        ₹{order.total}
-                      </div>
-                      {order.discountAmount > 0 && (
-                        <div className="text-[10px] text-emerald-600 font-semibold">
-                          -₹{order.discountAmount} promo
-                        </div>
-                      )}
-                    </td>
-
-                    {/* Payment Status */}
-                    <td className="px-4 py-3.5">
-                      <span
-                        className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                          isRefunded
-                            ? 'bg-purple-100 text-purple-800'
-                            : isPaid
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-amber-50 text-amber-700'
-                        }`}
-                      >
-                        {order.paymentStatus || 'pending'}
-                      </span>
-                    </td>
-
-                    {/* Fulfillment Status */}
-                    <td className="px-4 py-3.5">
-                      <span
-                        className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                          order.status === 'delivered'
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : order.status === 'shipped'
-                            ? 'bg-blue-50 text-blue-700'
-                            : order.status === 'cancelled'
-                            ? 'bg-red-50 text-red-700'
-                            : 'bg-amber-50 text-amber-700'
-                        }`}
-                      >
-                        {order.status || 'pending'}
-                      </span>
-                    </td>
-
-                    {/* Actions */}
-                    <td className="px-4 py-3.5 text-right">
-                      <div className="flex items-center justify-end space-x-1.5">
-                        <button
-                          onClick={() => setSelectedOrder(order)}
-                          className="px-2.5 py-1 text-xs font-semibold bg-[#FFF9F2] text-[#C85A32] border border-[#C85A32]/30 rounded-lg hover:bg-[#FAF5EE] transition-colors"
-                        >
-                          Details
-                        </button>
-                        <button
-                          onClick={() => handleOpenCourier(order)}
-                          disabled={order.status === 'delivered' || order.status === 'cancelled'}
-                          className="p-1.5 text-stone-600 hover:text-[#C85A32] hover:bg-stone-100 rounded-lg transition-colors disabled:opacity-30"
-                          title="Assign Courier & AWB"
-                        >
-                          <Truck className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-
-              {filteredOrders.length === 0 && (
-                <tr>
-                  <td colSpan={8} className="py-12 text-center text-stone-400">
-                    <ShoppingCart className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                    <p className="font-medium text-sm">No orders matching criteria</p>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {/* Sortable, Filterable Orders DataTable with Bulk Actions */}
+      <OrdersDataTable
+        orders={orders}
+        canFulfill={canFulfill}
+        onSelectOrder={(order) => setSelectedOrder(order)}
+        onBulkUpdateStatus={handleBulkUpdateStatus}
+      />
 
       {/* Order Detail Drawer / Modal */}
       {selectedOrder && (

@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
-import { Star, ArrowRight, Check, Palette } from 'lucide-react';
+import { Palette, Shield, Gift, Star, ArrowRight, Brush, Sparkles, Truck, Box } from 'lucide-react';
 import { getFeaturedProducts } from '@/data/products';
 import ProductCard from '@/components/product/ProductCard';
 import ReviewSkeleton from '@/components/reviews/ReviewSkeleton';
@@ -15,162 +15,208 @@ export default function HomePage() {
 
   const kitTiers = [
     {
-      name: 'Mini kit',
+      name: 'Mini Kit',
       price: 149,
+      color: 'bg-emerald-700 text-white',
+      border: 'border-[#EFE8DE]',
       slug: 'mini-paint-kit',
-      desc: 'Quick afternoon painting for younger beginners ages 3 to 5',
-      figures: '2 figurines',
+      desc: 'Perfect for quick afternoon fun & young beginners (Ages 3-5)',
+      figures: '2 Figurines',
     },
     {
-      name: 'Fun kit',
+      name: 'Fun Kit',
       price: 199,
+      color: 'bg-[#FF5722] text-white',
+      border: 'border-[#EFE8DE]',
       slug: 'fun-paint-kit',
-      desc: 'Our most ordered size for birthdays and return gifts',
-      figures: '3–4 figurines',
+      desc: 'Bestseller for birthdays & joyful return gifts',
+      figures: '3-4 Figurines',
     },
     {
-      name: 'Creative kit',
+      name: 'Creative Kit',
       price: 299,
+      color: 'bg-purple-800 text-white',
+      border: 'border-[#EFE8DE]',
       slug: 'creative-paint-kit',
-      desc: 'Weekend studio sessions with acrylic colors and extra brushes',
-      figures: '4–6 figurines',
+      desc: 'Engaging weekend art projects with acrylics',
+      figures: '4-6 Figurines',
     },
     {
-      name: 'Signature box',
+      name: 'Signature Collection',
       price: 499,
+      color: 'bg-[#FFA000] text-gray-950 font-bold',
+      border: 'border-[#EFE8DE]',
       slug: 'signature-collection',
-      desc: 'Full celebration box with keepsake packaging and color guide',
-      figures: 'Complete set',
+      desc: 'Deluxe celebration boxes ready for gifting',
+      figures: 'Complete Set',
     },
   ];
 
   return (
-    <div className="min-h-screen bg-[#F7F4EE]">
-      {/* Scene Hero — Full-bleed Studio Photography on Warm Paper */}
-      <section className="relative overflow-hidden border-b border-[#1F1B16]/8 bg-[#F7F4EE]">
-        {/* Full-bleed Studio Scene Background */}
-        <div className="absolute inset-0 pointer-events-none select-none">
-          <Image
-            src="/images/hero-studio-craft.jpg"
-            alt="Hand-poured matte white plaster dinosaur figurines, open terracotta, ochre, and sage tempera paint pots, and natural wooden brushes on a sunlit linen table"
-            fill
-            priority
-            sizes="100vw"
-            className="object-cover object-[72%_58%] sm:object-[68%_55%]"
-          />
-          {/* Soft edge blend into #F7F4EE on left and bottom so text sits on calm space */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-r from-[#F7F4EE] via-[#F7F4EE]/90 md:via-[#F7F4EE]/75 to-transparent"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#F7F4EE] to-transparent"
-          />
-        </div>
+    <div className="min-h-screen pb-20 overflow-hidden bg-[#FFFDF9]">
+      {/* Hero Section - Indian DTC Craft Aesthetic */}
+      <section className="relative pt-28 pb-16 lg:pt-36 lg:pb-24 overflow-hidden bg-gradient-to-b from-[#FFFDF9] via-[#FFFDF9] to-[#EFE8DE]/30 border-b border-[#EFE8DE]/70">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+            {/* Left Hero Text Column (7 cols) */}
+            <motion.div
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6 }}
+              className="lg:col-span-7 space-y-6 text-center lg:text-left"
+            >
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#FF5722]/10 border border-[#FF5722]/20 text-[#FF5722] font-bold text-xs tracking-wide">
+                <Sparkles className="w-3.5 h-3.5 text-[#FFA000]" /> Handcrafted In India • 100% Non-Toxic
+              </div>
 
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-20 sm:pt-24 sm:pb-28 lg:pt-28 lg:pb-32 min-h-[540px] lg:min-h-[620px] flex items-center">
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-            className="max-w-xl space-y-6 text-left"
-          >
-            <h1 className="text-4xl sm:text-5xl lg:text-[60px] font-heading font-medium text-[#1F1B16] leading-[1.06] tracking-[-0.03em]">
-              Hand-poured plaster paint kits for kids
-            </h1>
+              <h1 className="text-4xl sm:text-6xl lg:text-7xl font-heading font-extrabold text-gray-900 leading-tight tracking-tight">
+                Where Little Hands <br />
+                Create <span className="italic text-transparent bg-clip-text bg-gradient-to-r from-[#FF5722] via-[#FFA000] to-[#E64A19]">
+                  Big Smiles
+                </span>
+              </h1>
 
-            <p className="text-base sm:text-[18px] text-[#5E554A] max-w-[34rem] leading-[1.55] font-normal">
-              Matte plaster figurines, washable non-toxic colors, and fine brushes packed in gift-ready boxes across India.
-            </p>
+              <p className="text-base sm:text-lg text-gray-700 max-w-xl mx-auto lg:mx-0 leading-relaxed font-medium">
+                Spark screen-free imagination with artisanal plaster figurines, child-safe washable colors, and complete craft sets delivered in gifting boxes.
+              </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              <Link
-                href="/shop"
-                className="h-12 px-6 bg-[#C2410C] hover:bg-[#9A3412] text-[#FDFBF7] rounded-lg font-medium text-[15px] inline-flex items-center gap-2 transition-colors duration-150 active:scale-[0.98]"
-              >
-                <span>Shop kits</span>
-                <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
-              </Link>
-              <Link
-                href="/collections"
-                className="h-12 px-6 bg-[#FDFBF7]/95 hover:bg-[#EFE9DF] text-[#1F1B16] border border-[#1F1B16]/14 rounded-lg font-medium text-[15px] inline-flex items-center transition-colors duration-150 active:scale-[0.98]"
-              >
-                Explore collections
-              </Link>
+              {/* Action Buttons (min 44x44px touch targets) */}
+              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-4 pt-2">
+                <Link
+                  href="/shop"
+                  className="min-h-[48px] px-8 py-3.5 bg-[#FF5722] hover:bg-[#E64A19] text-white rounded-full font-heading font-bold text-base shadow-md shadow-[#FF5722]/20 hover:-translate-y-0.5 transition-all flex items-center gap-2 active:scale-95"
+                >
+                  Shop All Kits <ArrowRight className="w-5 h-5" />
+                </Link>
+                <Link
+                  href="/collections"
+                  className="min-h-[48px] px-8 py-3.5 bg-white text-gray-900 border-2 border-[#EFE8DE] hover:border-[#FFA000] hover:bg-[#FFFDF9] rounded-full font-heading font-bold text-base transition-all"
+                >
+                  Explore Collections
+                </Link>
+              </div>
+
+              {/* Craft Pillars Pill Badges */}
+              <div className="pt-4 flex flex-wrap items-center justify-center lg:justify-start gap-2.5 max-w-2xl">
+                <div className="px-3.5 py-2 rounded-full bg-white text-gray-800 font-bold text-xs border border-[#EFE8DE] shadow-2xs flex items-center gap-2">
+                  <Shield className="w-4 h-4 text-emerald-600" /> 100% Non-Toxic
+                </div>
+                <div className="px-3.5 py-2 rounded-full bg-white text-gray-800 font-bold text-xs border border-[#EFE8DE] shadow-2xs flex items-center gap-2">
+                  <span className="text-sm">🇮🇳</span> Poured in India
+                </div>
+                <div className="px-3.5 py-2 rounded-full bg-white text-gray-800 font-bold text-xs border border-[#EFE8DE] shadow-2xs flex items-center gap-2">
+                  <Gift className="w-4 h-4 text-[#FF5722]" /> Gift Ready Box
+                </div>
+                <div className="px-3.5 py-2 rounded-full bg-white text-gray-800 font-bold text-xs border border-[#EFE8DE] shadow-2xs flex items-center gap-2">
+                  <Truck className="w-4 h-4 text-[#FFA000]" /> Free Delivery on ₹499+
+                </div>
+              </div>
+            </motion.div>
+
+            {/* Right Hero Visual Column (5 cols) */}
+            <div
+              className="lg:col-span-5 relative h-[380px] sm:h-[460px] flex items-center justify-center"
+            >
+              {/* Subtle Tactile Halo */}
+              <div className="absolute inset-4 rounded-full bg-gradient-to-tr from-[#FF5722]/15 via-[#FFA000]/15 to-transparent blur-2xl -z-10" />
+
+              {/* Floating Ambient Badge */}
+              <div className="absolute top-6 -right-2 sm:-right-4 z-20 bg-white px-4 py-2.5 rounded-2xl shadow-sm border border-[#EFE8DE] flex items-center gap-3 select-none pointer-events-none">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-lg">
+                  🍃
+                </div>
+                <div>
+                  <p className="font-heading font-extrabold text-sm text-gray-900 leading-tight">Screen-Free</p>
+                  <p className="text-[11px] text-gray-500 font-medium">Sensory Play</p>
+                </div>
+              </div>
+
+              {/* Mascot Character Image */}
+              <div className="relative z-10 w-full h-full flex items-center justify-center p-2">
+                <Image
+                  src="/rangoo.png"
+                  alt="Rangoo - The Kangaroo Artist Mascot"
+                  width={420}
+                  height={500}
+                  className="object-contain drop-shadow-[0_15px_30px_rgba(255,87,34,0.18)] hover:scale-103 transition-transform duration-500"
+                  priority
+                />
+              </div>
             </div>
-          </motion.div>
+          </div>
         </div>
       </section>
 
       {/* Kit Tiers Showcase */}
-      <section className="py-16 sm:py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="max-w-xl mb-10">
-          <p className="text-xs font-mono text-[#7B7266] mb-2">Kit sizes</p>
-          <h2 className="text-2xl sm:text-4xl font-heading font-medium text-[#1F1B16] tracking-[-0.02em]">
-            Choose a studio box
+      <section className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="text-center mb-12">
+          <span className="text-xs font-extrabold uppercase tracking-wider text-[#FF5722] bg-[#FF5722]/10 px-3 py-1 rounded-full inline-block mb-2">
+            Curated For Every Artist
+          </span>
+          <h2 className="text-3xl sm:text-4xl font-heading font-extrabold text-gray-900 mb-3">
+            Choose Your Craft Kit
           </h2>
-          <p className="text-sm sm:text-base text-[#5E554A] mt-2 leading-relaxed">
-            Every tier comes with cured plaster figurines, sealed paint pots, brushes, and step-by-step guides.
+          <p className="text-gray-600 text-sm sm:text-base max-w-xl mx-auto">
+            Thoughtfully packaged with plaster figurines, paint pots, brushes, and instructions.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {kitTiers.map((tier) => (
-            <div
-              key={tier.slug}
-              className="bg-[#FDFBF7] rounded-2xl p-6 border border-[#1F1B16]/8 hover:border-[#1F1B16]/18 transition-colors duration-150 flex flex-col justify-between gap-6"
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          {kitTiers.map((tier, idx) => (
+            <motion.div
+              key={idx}
+              whileHover={{ y: -6 }}
+              className={`bg-white rounded-3xl p-6 border ${tier.border} shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between`}
             >
               <div>
-                {/* Signature Ruled Spec Header */}
-                <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#C2410C]/25 text-xs font-mono tabular-nums">
-                  <span className="font-medium text-[#1F1B16]">{tier.name}</span>
-                  <span className="text-[#7B7266]">{tier.figures}</span>
+                <div className={`w-fit px-3 py-1 rounded-full text-xs font-bold mb-3 ${tier.color}`}>
+                  {tier.name}
                 </div>
-
-                <div className="flex items-baseline gap-1.5 font-mono tabular-nums mb-2">
-                  <span className="text-xs text-[#7B7266]">From</span>
-                  <span className="text-[28px] leading-none font-medium text-[#1F1B16]">
-                    ₹{tier.price}
-                  </span>
+                <div className="text-3xl font-heading font-black text-gray-900 mb-1 font-mono">
+                  Starting at ₹{tier.price}
                 </div>
-
-                <p className="text-sm text-[#5E554A] leading-relaxed mt-3">
+                <p className="text-xs font-semibold text-[#FF5722] mb-2 flex items-center gap-1">
+                  <Box className="w-3.5 h-3.5" /> {tier.figures}
+                </p>
+                <p className="text-xs sm:text-sm text-gray-600 mb-6 leading-relaxed">
                   {tier.desc}
                 </p>
               </div>
-
               <Link
                 href={`/shop?category=${tier.slug}`}
-                className="w-full h-10 flex items-center justify-center rounded-lg bg-[#EFE9DF] hover:bg-[#1F1B16] text-[#1F1B16] hover:text-[#FDFBF7] font-medium text-sm transition-colors duration-150"
+                className="w-full min-h-[44px] flex items-center justify-center py-2.5 px-4 rounded-xl bg-[#FFFDF9] border border-[#EFE8DE] text-gray-800 font-heading font-bold text-xs sm:text-sm hover:bg-[#FF5722] hover:text-white hover:border-[#FF5722] transition-colors"
               >
-                View kits
+                View Kits
               </Link>
-            </div>
+            </motion.div>
           ))}
         </div>
       </section>
 
+      {/* Trust Pillars Section */}
+      <TrustPillars />
+
       {/* Bestseller Kits Grid */}
-      <section className="py-16 sm:py-24 bg-[#FDFBF7] border-y border-[#1F1B16]/8">
+      <section className="py-16 bg-white border-y border-[#EFE8DE]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-10 gap-4">
             <div>
-              <p className="text-xs font-mono text-[#7B7266] mb-2">Most ordered</p>
-              <h2 className="text-2xl sm:text-4xl font-heading font-medium text-[#1F1B16] tracking-[-0.02em]">
-                Bestseller paint kits
+              <span className="text-xs font-extrabold uppercase tracking-wider text-[#FF5722] bg-[#FF5722]/10 px-3 py-1 rounded-full inline-block mb-2">
+                Parent & Kid Favorites
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-heading font-extrabold text-gray-900 flex items-center gap-3">
+                Bestseller Craft Kits <Brush className="w-7 h-7 text-[#FF5722]" />
               </h2>
             </div>
             <Link
               href="/shop"
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-[#C2410C] hover:text-[#9A3412] transition-colors duration-150"
+              className="inline-flex items-center gap-2 text-sm font-bold text-[#FF5722] hover:text-[#E64A19] min-h-[44px]"
             >
-              <span>View full catalog</span>
-              <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
+              View Full Catalog <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {featuredProducts.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
@@ -178,32 +224,30 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Studio Craft Materials */}
-      <TrustPillars />
-
       {/* Customer Reviews Section */}
       <HomepageReviewsSection />
 
-      {/* Closing Storefront CTA */}
-      <section className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-        <div className="bg-[#FDFBF7] border border-[#1F1B16]/10 rounded-2xl p-8 sm:p-12 flex flex-col md:flex-row md:items-center justify-between gap-8">
-          <div className="max-w-xl space-y-2">
-            <p className="text-xs font-mono text-[#7B7266]">Free delivery on orders above ₹499</p>
-            <h2 className="text-2xl sm:text-4xl font-heading font-medium text-[#1F1B16] tracking-[-0.02em]">
-              Ready for a screen-free afternoon
+      {/* Call to Action Banner */}
+      <section className="py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+        <div className="bg-[#FFFDF9] border border-[#EFE8DE] rounded-3xl p-8 sm:p-14 text-center text-gray-900 relative overflow-hidden shadow-xs">
+          <div className="relative z-10 max-w-2xl mx-auto space-y-4">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-[#FF5722] bg-[#FF5722]/10 px-3 py-1 rounded-full inline-block">
+              Free Shipping Across India on ₹499+
+            </span>
+            <h2 className="text-3xl sm:text-5xl font-heading font-extrabold text-gray-900 tracking-tight">
+              Ready to Spark Little Imaginations?
             </h2>
-            <p className="text-sm sm:text-base text-[#5E554A] leading-relaxed">
-              Order single kits for home play or gift-wrapped sets for birthday return favors.
+            <p className="text-sm sm:text-base text-gray-600 leading-relaxed max-w-lg mx-auto">
+              Delight your child with safe, non-toxic plaster paint kits. Fast courier delivery, instant gift packaging, and hours of creative joy.
             </p>
-          </div>
-          <div className="shrink-0">
-            <Link
-              href="/shop"
-              className="h-12 px-6 bg-[#C2410C] hover:bg-[#9A3412] text-[#FDFBF7] rounded-lg font-medium text-[15px] inline-flex items-center gap-2 transition-colors duration-150 active:scale-[0.98]"
-            >
-              <span>Shop all kits</span>
-              <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
-            </Link>
+            <div className="pt-2">
+              <Link
+                href="/shop"
+                className="min-h-[48px] inline-flex items-center gap-2 px-9 py-3.5 bg-[#FF5722] hover:bg-[#E64A19] text-white rounded-full font-heading font-bold text-base shadow-md transition-all active:scale-95"
+              >
+                Shop All DIY Kits <ArrowRight className="w-5 h-5" />
+              </Link>
+            </div>
           </div>
         </div>
       </section>
@@ -228,49 +272,47 @@ function HomepageReviewsSection() {
   }, []);
 
   return (
-    <section className="py-16 sm:py-20 border-t border-[#1F1B16]/8">
+    <section className="py-16">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="max-w-xl mb-10">
-          <p className="text-xs font-mono text-[#7B7266] mb-2">Customer reviews</p>
-          <h2 className="text-2xl sm:text-4xl font-heading font-medium text-[#1F1B16] tracking-[-0.02em]">
-            Notes from families across India
+        <div className="text-center max-w-2xl mx-auto mb-12">
+          <span className="text-xs font-extrabold uppercase tracking-wider text-[#FFA000] bg-amber-50 border border-amber-200 px-3 py-1 rounded-full inline-block mb-2">
+            Verified Experiences
+          </span>
+          <h2 className="text-3xl sm:text-4xl font-heading font-extrabold text-gray-900">
+            Loved By Families Across India
           </h2>
+          <p className="text-gray-600 text-sm sm:text-base mt-2">
+            Read real stories from young artists and parents who painted together.
+          </p>
         </div>
 
         {loading ? (
           <ReviewSkeleton />
         ) : fiveStarReviews.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {fiveStarReviews.map((rev) => (
               <div
                 key={rev.id}
-                className="bg-[#FDFBF7] border border-[#1F1B16]/8 rounded-2xl p-6 flex flex-col justify-between gap-4"
+                className="bg-white border border-[#EFE8DE] rounded-3xl p-6 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-0.5 text-[#B45309]">
+                    <div className="flex text-[#FFA000]">
                       {[...Array(rev.rating || 5)].map((_, i) => (
-                        <Star key={i} className="w-3.5 h-3.5 fill-current" strokeWidth={1.5} />
+                        <Star key={i} className="w-4 h-4 fill-current" />
                       ))}
                     </div>
                     {rev.isVerified && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[#16A34A]">
-                        <Check className="w-3 h-3" strokeWidth={1.75} />
-                        <span>Verified buyer</span>
+                      <span className="px-2.5 py-0.5 bg-emerald-50 text-emerald-800 text-[10px] font-extrabold border border-emerald-200 rounded-full">
+                        ✔ Verified Buyer
                       </span>
                     )}
                   </div>
-                  {rev.title && (
-                    <h3 className="font-heading font-medium text-[#1F1B16] text-base mb-1.5">
-                      {rev.title}
-                    </h3>
-                  )}
-                  <p className="text-[#5E554A] text-sm leading-relaxed">
-                    &ldquo;{rev.comment}&rdquo;
-                  </p>
+                  {rev.title && <h3 className="font-heading font-bold text-gray-900 text-base mb-1.5">{rev.title}</h3>}
+                  <p className="text-gray-700 text-xs sm:text-sm leading-relaxed mb-4">&quot;{rev.comment}&quot;</p>
                 </div>
-                <div className="pt-3 border-t border-[#1F1B16]/8 flex items-center justify-between text-xs text-[#7B7266] font-mono tabular-nums">
-                  <span className="font-sans font-medium text-[#1F1B16]">{rev.customerName}</span>
+                <div className="pt-3 border-t border-[#EFE8DE] flex items-center justify-between text-xs text-gray-500 font-mono">
+                  <span className="font-bold text-gray-900">{rev.customerName}</span>
                   <span>
                     {new Date(rev.createdAt).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}
                   </span>
@@ -279,22 +321,19 @@ function HomepageReviewsSection() {
             ))}
           </div>
         ) : (
-          <div className="bg-[#FDFBF7] rounded-2xl border border-[#1F1B16]/10 p-8 max-w-lg flex flex-col items-start gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#EFE9DF] flex items-center justify-center text-[#5E554A]">
-              <Palette className="w-[18px] h-[18px]" strokeWidth={1.5} />
-            </div>
-            <h3 className="text-lg font-medium font-heading text-[#1F1B16]">
-              Share a painted creation
+          <div className="bg-white rounded-3xl border border-dashed border-[#EFE8DE] p-8 text-center max-w-lg mx-auto shadow-xs">
+            <span className="text-3xl mb-2 block">🎨</span>
+            <h3 className="text-lg font-bold font-heading text-gray-900 mb-1">
+              Join Our Community of Young Artists
             </h3>
-            <p className="text-[#5E554A] text-sm leading-relaxed">
-              Order any plaster paint kit and leave a note on the product page after painting.
+            <p className="text-gray-600 text-xs mb-4">
+              Order any DIY craft kit and share your child&apos;s proud painted creation!
             </p>
             <Link
               href="/shop"
-              className="mt-1 h-10 px-4 bg-[#1F1B16] hover:bg-[#C2410C] text-[#FDFBF7] rounded-lg font-medium text-xs inline-flex items-center gap-1.5 transition-colors duration-150"
+              className="inline-flex items-center gap-1.5 px-6 py-2.5 bg-[#FF5722] text-white rounded-full font-bold text-xs uppercase tracking-wider hover:bg-[#E64A19] transition-colors"
             >
-              <span>Browse kits</span>
-              <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+              Explore Kits
             </Link>
           </div>
         )}

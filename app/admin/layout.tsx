@@ -29,10 +29,12 @@ export default function AdminLayout({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isCommandMenuOpen, setIsCommandMenuOpen] = useState(false);
 
+  // Validate session on mount and whenever Supabase auth user changes
   useEffect(() => {
     useAdminSession.getState().fetchAdminSession();
   }, [authStoreUser?.id]);
 
+  // Fetch public catalog/settings once
   useEffect(() => {
     useAdminStore.getState().fetchSiteSettings();
     useAdminStore.getState().fetchCoupons();
@@ -47,12 +49,14 @@ export default function AdminLayout({
       .catch((err) => console.error('Error fetching initial products:', err));
   }, []);
 
+  // Fetch protected admin orders once an active admin user is confirmed
   useEffect(() => {
     if (user && user.isActive) {
       useAdminStore.getState().fetchOrders();
     }
   }, [user]);
 
+  // Global Cmd+K / Ctrl+K listener
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -65,37 +69,38 @@ export default function AdminLayout({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // If user is actively deactivated
   if (user && !user.isActive) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#FAFAFA] p-6 font-body">
-        <div className="max-w-md w-full bg-white p-8 rounded-2xl border border-[#171717]/10 shadow-[0_8px_24px_rgba(0,0,0,0.06)] text-center">
+      <div className="min-h-screen flex items-center justify-center bg-[#FAF5EE] p-4 font-body">
+        <div className="max-w-md w-full bg-white p-8 rounded-3xl border border-red-200 shadow-xl text-center">
           <div className="flex justify-center mb-4">
-            <div className="h-12 w-12 bg-[#FEF2F2] rounded-xl flex items-center justify-center text-[#DC2626]">
-              <ShieldAlert className="w-6 h-6" strokeWidth={1.5} />
+            <div className="h-16 w-16 bg-red-100 rounded-full flex items-center justify-center text-red-500">
+              <ShieldAlert className="w-8 h-8" />
             </div>
           </div>
-          <h1 className="text-xl font-medium text-[#171717] mb-2 font-heading">Account deactivated</h1>
-          <p className="text-[#525252] text-sm mb-4">
-            Your administrator account ({user.email}) has been deactivated in <code className="text-xs bg-[#F4F4F5] px-1.5 py-0.5 rounded text-[#171717]">public.admin_users</code>.
+          <h1 className="text-2xl font-bold text-stone-900 mb-2 font-outfit">Account Deactivated</h1>
+          <p className="text-stone-600 text-sm mb-4">
+            Your administrator account ({user.email}) has been deactivated in <code className="text-xs bg-stone-100 px-1.5 py-0.5 rounded text-stone-800">public.admin_users</code>.
           </p>
-          <p className="text-xs text-[#DC2626] font-medium mb-6">
-            Immediate revocation is enforced by database policies. Contact a Super Admin.
+          <p className="text-xs text-red-600 font-medium mb-6">
+            Immediate revocation enforced by authoritative database policies. Please contact the Super Admin.
           </p>
           <button
-            type="button"
             onClick={async () => {
               await useAdminSession.getState().signOut();
               await useAuthStore.getState().signOut();
             }}
-            className="w-full h-10 bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#171717] rounded-lg text-sm font-medium transition-colors duration-150 cursor-pointer"
+            className="w-full py-3 bg-stone-100 hover:bg-stone-200 text-stone-800 rounded-xl text-sm font-semibold transition-colors cursor-pointer"
           >
-            Sign out
+            Sign Out & Return
           </button>
         </div>
       </div>
     );
   }
 
+  // Signed-in Supabase user is NOT authorized in public.admin_users / ADMIN_EMAILS / app_metadata
   if (!user && unverifiedAuthUser) {
     const safeId = unverifiedAuthUser.id.replace(/'/g, "''");
     const safeEmail = (unverifiedAuthUser.email || '').replace(/'/g, "''");
@@ -104,49 +109,49 @@ VALUES ('${safeId}', '${safeEmail}', 'Admin User', 'SUPER_ADMIN', true)
 ON CONFLICT (id) DO UPDATE SET is_active = true, role = 'SUPER_ADMIN';`;
 
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#FAFAFA] p-6 font-body">
-        <div className="max-w-xl w-full bg-white p-8 rounded-2xl border border-[#171717]/10 shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
-          <div className="flex items-start gap-4 mb-5">
-            <div className="h-10 w-10 bg-[#FEF2F2] rounded-lg flex items-center justify-center text-[#DC2626] shrink-0">
-              <ShieldAlert className="w-5 h-5" strokeWidth={1.5} />
+      <div className="min-h-screen flex items-center justify-center bg-[#FAF5EE] p-4 font-body">
+        <div className="max-w-xl w-full bg-white p-8 rounded-3xl border border-amber-200 shadow-xl">
+          <div className="flex items-start gap-4 mb-4">
+            <div className="h-12 w-12 bg-amber-100 rounded-2xl flex items-center justify-center text-amber-700 shrink-0">
+              <ShieldAlert className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-lg font-medium text-[#171717] font-heading">Admin authorization required</h1>
-              <p className="text-[#525252] text-sm mt-1">
+              <h1 className="text-xl font-bold text-stone-900 font-outfit">Admin Authorization Required</h1>
+              <p className="text-stone-600 text-xs sm:text-sm mt-1">
                 {serverAuthError || 'Your signed-in Supabase account does not have active admin privileges.'}
               </p>
             </div>
           </div>
 
-          <div className="bg-[#FAFAFA] rounded-xl border border-[#171717]/8 p-4 text-xs space-y-2 mb-5">
+          <div className="bg-[#FAF5EE] rounded-2xl border border-stone-200 p-4 text-xs space-y-2 mb-4">
             <div className="flex flex-col sm:flex-row sm:justify-between gap-1">
-              <span className="text-[#737373]">Supabase User UUID</span>
-              <code className="font-mono text-[#171717] break-all">{unverifiedAuthUser.id}</code>
+              <span className="text-stone-500 font-semibold">Supabase User UUID:</span>
+              <code className="font-mono text-stone-900 break-all">{unverifiedAuthUser.id}</code>
             </div>
             <div className="flex flex-col sm:flex-row sm:justify-between gap-1">
-              <span className="text-[#737373]">Email</span>
-              <code className="font-mono text-[#171717] break-all">{unverifiedAuthUser.email || '—'}</code>
+              <span className="text-stone-500 font-semibold">Email:</span>
+              <code className="font-mono text-stone-900 break-all">{unverifiedAuthUser.email || '—'}</code>
             </div>
           </div>
 
           <div className="mb-5">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-medium text-[#525252]">
-                Run this SQL in Supabase SQL Editor to grant admin access
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-xs font-semibold text-stone-700">
+                Run this SQL in Supabase SQL Editor to grant admin access:
               </span>
               <button
                 type="button"
                 onClick={() => {
                   navigator.clipboard.writeText(sqlSnippet);
-                  toast.success('SQL snippet copied');
+                  toast.success('SQL snippet copied to clipboard');
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#171717] rounded-md cursor-pointer transition-colors duration-150"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg cursor-pointer"
               >
-                <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />
+                <Copy className="w-3 h-3" />
                 <span>Copy SQL</span>
               </button>
             </div>
-            <pre className="p-3.5 bg-[#0F0F10] text-[#EDEDED] rounded-xl text-[11px] font-mono overflow-x-auto whitespace-pre-wrap break-all">
+            <pre className="p-3 bg-stone-900 text-stone-100 rounded-xl text-[11px] font-mono overflow-x-auto whitespace-pre-wrap break-all">
               {sqlSnippet}
             </pre>
           </div>
@@ -156,10 +161,10 @@ ON CONFLICT (id) DO UPDATE SET is_active = true, role = 'SUPER_ADMIN';`;
               type="button"
               onClick={() => fetchAdminSession()}
               disabled={isLoading}
-              className="flex-1 h-10 bg-[#C85A32] hover:bg-[#B84B24] text-white rounded-lg font-medium text-sm transition-colors duration-150 cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
+              className="flex-1 py-2.5 bg-[#C85A32] hover:bg-[#B84B24] text-white rounded-xl font-bold text-xs sm:text-sm transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
             >
-              <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} strokeWidth={1.5} />
-              <span>Re-check admin access</span>
+              <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+              <span>Re-check Admin Access</span>
             </button>
             <button
               type="button"
@@ -167,10 +172,10 @@ ON CONFLICT (id) DO UPDATE SET is_active = true, role = 'SUPER_ADMIN';`;
                 await useAdminSession.getState().signOut();
                 await useAuthStore.getState().signOut();
               }}
-              className="h-10 px-4 bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#171717] rounded-lg text-sm font-medium transition-colors duration-150 cursor-pointer flex items-center justify-center gap-2"
+              className="py-2.5 px-4 bg-stone-100 hover:bg-stone-200 text-stone-800 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2"
             >
-              <LogOut className="w-4 h-4" strokeWidth={1.5} />
-              <span>Sign out</span>
+              <LogOut className="w-4 h-4" />
+              <span>Sign Out</span>
             </button>
           </div>
         </div>
@@ -178,37 +183,38 @@ ON CONFLICT (id) DO UPDATE SET is_active = true, role = 'SUPER_ADMIN';`;
     );
   }
 
+  // Waiting for session verification before showing lock screen
   if (!user && isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#FAFAFA] p-6 font-body">
-        <div className="bg-white px-6 py-4 rounded-xl border border-[#171717]/8 shadow-[0_1px_2px_rgba(0,0,0,0.05)] flex items-center gap-3 text-sm text-[#525252]">
-          <RefreshCw className="w-4 h-4 animate-spin text-[#C85A32]" strokeWidth={1.5} />
-          <span>Verifying administrator session</span>
+      <div className="min-h-screen flex items-center justify-center bg-[#FAF5EE] p-4 font-body">
+        <div className="bg-white px-8 py-6 rounded-3xl border border-stone-200/80 shadow-lg flex items-center gap-3 text-sm text-stone-700 font-medium">
+          <RefreshCw className="w-4 h-4 animate-spin text-[#C85A32]" />
+          <span>Verifying administrator privileges...</span>
         </div>
       </div>
     );
   }
 
+  // If unauthenticated
   if (!user) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#FAFAFA] p-6 font-body">
-        <div className="max-w-md w-full bg-white p-8 rounded-2xl border border-[#171717]/10 shadow-[0_8px_24px_rgba(0,0,0,0.06)] text-center">
+      <div className="min-h-screen flex items-center justify-center bg-[#FAF5EE] p-4 font-body">
+        <div className="max-w-md w-full bg-white p-8 rounded-3xl border border-stone-200/80 shadow-xl text-center">
           <div className="flex justify-center mb-4">
-            <div className="h-12 w-12 bg-[#F4F4F5] border border-[#171717]/8 rounded-xl flex items-center justify-center text-[#525252]">
-              <Lock className="w-5 h-5" strokeWidth={1.5} />
+            <div className="h-16 w-16 bg-[#FFF9F2] border border-[#C85A32]/20 rounded-2xl flex items-center justify-center text-[#C85A32]">
+              <Lock className="w-8 h-8" />
             </div>
           </div>
-          <h1 className="text-xl font-medium text-[#171717] mb-2 font-heading">Rangaroo Admin Portal</h1>
-          <p className="text-[#525252] text-sm mb-6 leading-relaxed">
-            Access to this portal requires an authenticated administrative account validated against <code className="text-xs bg-[#F4F4F5] px-1.5 py-0.5 rounded text-[#171717]">public.admin_users</code>.
+          <h1 className="text-2xl font-bold text-stone-900 mb-2 font-outfit">Rangaroo Admin Portal</h1>
+          <p className="text-stone-600 text-sm mb-6">
+            Access to this portal requires an authenticated administrative account validated against <code className="text-xs bg-stone-100 px-1.5 py-0.5 rounded text-stone-800">public.admin_users</code>.
           </p>
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             <button
-              type="button"
               onClick={() => openAuthModal('login')}
-              className="w-full h-11 bg-[#C85A32] hover:bg-[#B84B24] text-white rounded-lg font-medium text-sm transition-colors duration-150 cursor-pointer flex items-center justify-center gap-2"
+              className="w-full py-3.5 bg-[#C85A32] hover:bg-[#B84B24] text-white rounded-xl font-bold text-sm transition-all shadow-sm hover:shadow cursor-pointer flex items-center justify-center gap-2"
             >
-              <LogIn className="w-4 h-4" strokeWidth={1.5} />
+              <LogIn className="w-4 h-4" />
               <span>Sign In with Supabase</span>
             </button>
             {process.env.NODE_ENV !== 'production' && (
@@ -223,7 +229,7 @@ ON CONFLICT (id) DO UPDATE SET is_active = true, role = 'SUPER_ADMIN';`;
                     isActive: true,
                   });
                 }}
-                className="w-full h-10 bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#171717] rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer"
+                className="w-full py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
               >
                 Enter Dev/Test Session (Super Admin)
               </button>
@@ -235,25 +241,30 @@ ON CONFLICT (id) DO UPDATE SET is_active = true, role = 'SUPER_ADMIN';`;
   }
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] flex flex-col md:flex-row font-body text-[#171717] antialiased selection:bg-[#C85A32]/15 selection:text-[#171717]">
+    <div className="min-h-screen bg-[#FAF5EE] flex flex-col md:flex-row font-body text-stone-800 antialiased selection:bg-[#C85A32]/20 selection:text-[#C85A32]">
+      {/* Sidebar with responsive mobile drawer support */}
       <AdminSidebar
         isMobileOpen={isMobileMenuOpen}
         onMobileClose={() => setIsMobileMenuOpen(false)}
       />
 
+      {/* Main Admin Content Container */}
       <div className="flex-1 flex flex-col min-w-0 min-h-screen">
+        {/* Global Header */}
         <AdminHeader
           onOpenCommandMenu={() => setIsCommandMenuOpen(true)}
           onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
         />
 
+        {/* Global Keyboard Command Palette */}
         <AdminCommandMenu
           isOpen={isCommandMenuOpen}
           onClose={() => setIsCommandMenuOpen(false)}
         />
 
-        <main className="flex-1 p-6 lg:p-8 bg-[#FAFAFA] overflow-x-hidden">
-          <div className="max-w-[1440px] mx-auto">
+        {/* Page Content Viewport */}
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 bg-[#FAF5EE]/70 overflow-x-hidden">
+          <div className="max-w-7xl mx-auto">
             {children}
           </div>
         </main>

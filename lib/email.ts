@@ -1,4 +1,4 @@
-import { escapeHtml, sanitizeEmailHeader } from '@/lib/security/validators';
+import { escapeHtml } from '@/lib/security/validators';
 import { Order } from '@/types';
 
 export { escapeHtml };

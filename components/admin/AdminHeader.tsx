@@ -29,21 +29,21 @@ interface AdminHeaderProps {
 }
 
 const MODULE_TITLES: Record<string, { title: string; section: string }> = {
-  '/admin': { title: 'Overview', section: 'Workspace' },
-  '/admin/analytics': { title: 'Analytics', section: 'Overview' },
-  '/admin/products': { title: 'Products', section: 'Catalog & inventory' },
-  '/admin/collections': { title: 'Collections', section: 'Catalog & inventory' },
-  '/admin/inventory': { title: 'Inventory', section: 'Catalog & inventory' },
-  '/admin/orders': { title: 'Orders', section: 'Sales & customers' },
-  '/admin/customers': { title: 'Customers', section: 'Sales & customers' },
-  '/admin/coupons': { title: 'Coupons', section: 'Marketing' },
-  '/admin/campaigns': { title: 'Campaigns', section: 'Marketing' },
-  '/admin/reviews': { title: 'Reviews', section: 'Marketing' },
-  '/admin/cms': { title: 'Site CMS', section: 'Operations & settings' },
-  '/admin/shipping': { title: 'Shipping', section: 'Operations & settings' },
-  '/admin/staff': { title: 'Staff & RBAC', section: 'Operations & settings' },
-  '/admin/audit-logs': { title: 'Audit logs', section: 'Operations & settings' },
-  '/admin/settings': { title: 'Settings', section: 'Operations & settings' },
+  '/admin': { title: 'Overview Dashboard', section: 'Overview' },
+  '/admin/analytics': { title: 'Analytics & Reporting', section: 'Overview' },
+  '/admin/products': { title: 'Products Catalog', section: 'Catalog & Inventory' },
+  '/admin/collections': { title: 'Collections & Themes', section: 'Catalog & Inventory' },
+  '/admin/inventory': { title: 'Inventory & Stock Holds', section: 'Catalog & Inventory' },
+  '/admin/orders': { title: 'Orders & Fulfillment', section: 'Sales & Customers' },
+  '/admin/customers': { title: 'Customers CRM', section: 'Sales & Customers' },
+  '/admin/coupons': { title: 'Coupons & Discounts', section: 'Marketing' },
+  '/admin/campaigns': { title: 'Promotional Campaigns', section: 'Marketing' },
+  '/admin/reviews': { title: 'Customer Reviews', section: 'Marketing' },
+  '/admin/cms': { title: 'Site CMS & Announcements', section: 'Operations & Settings' },
+  '/admin/shipping': { title: 'Shipping & Delivery', section: 'Operations & Settings' },
+  '/admin/staff': { title: 'Staff Directory & RBAC', section: 'Operations & Settings' },
+  '/admin/audit-logs': { title: 'Security Audit Logs', section: 'Operations & Settings' },
+  '/admin/settings': { title: 'Store Settings', section: 'Operations & Settings' },
 };
 
 const ALL_ROLES: { role: AdminRole; label: string; desc: string }[] = [
@@ -200,11 +200,11 @@ export default function AdminHeader({ onOpenCommandMenu, onOpenMobileMenu }: Adm
       const otherCount = lowStockProducts.length - 1;
       list.push({
         id: 'low-stock',
-        title: 'Low stock alert',
+        title: 'Low Stock Alert',
         description:
           otherCount === 0
-            ? `${topLow.name} has ${topQty} ${topQty === 1 ? 'unit' : 'units'} remaining`
-            : `${topLow.name} (${topQty} left) and ${otherCount} more below 10 units`,
+            ? `${topLow.name} has only ${topQty} ${topQty === 1 ? 'unit' : 'units'} remaining.`
+            : `${topLow.name} (${topQty} left) and ${otherCount} more ${otherCount === 1 ? 'item' : 'items'} below 10 units.`,
         href: '/admin/inventory',
         tone: 'danger',
       });
@@ -213,8 +213,8 @@ export default function AdminHeader({ onOpenCommandMenu, onOpenMobileMenu }: Adm
     if (pendingOrders.length > 0) {
       list.push({
         id: 'pending-fulfillment',
-        title: 'Pending fulfillment',
-        description: `${pendingOrders.length} ${pendingOrders.length === 1 ? 'order' : 'orders'} awaiting courier AWB assignment`,
+        title: 'Pending Fulfillment',
+        description: `${pendingOrders.length} ${pendingOrders.length === 1 ? 'order' : 'orders'} awaiting courier AWB assignment.`,
         href: '/admin/orders',
         tone: 'warning',
       });
@@ -222,8 +222,8 @@ export default function AdminHeader({ onOpenCommandMenu, onOpenMobileMenu }: Adm
 
     list.push({
       id: 'rbac-active',
-      title: 'Database RBAC active',
-      description: `Authoritative public.admin_users enforced (${currentRole})`,
+      title: 'Database RBAC Active',
+      description: `Authoritative public.admin_users enforced (${currentRole}).`,
       href: '/admin/staff',
       tone: 'success',
     });
@@ -274,9 +274,10 @@ export default function AdminHeader({ onOpenCommandMenu, onOpenMobileMenu }: Adm
     }));
   }, [visibleAlerts, updateAlertState]);
 
+  // Current page breadcrumb mapping
   const currentInfo = MODULE_TITLES[pathname] || {
-    title: pathname.split('/').pop() || 'Admin',
-    section: 'Workspace',
+    title: pathname.split('/').pop()?.toUpperCase() || 'Admin',
+    section: 'Admin Portal',
   };
 
   const handleRoleChange = (newRole: AdminRole) => {
@@ -304,65 +305,69 @@ export default function AdminHeader({ onOpenCommandMenu, onOpenMobileMenu }: Adm
   };
 
   return (
-    <header className="sticky top-0 z-20 h-16 bg-white border-b border-[#171717]/8 px-4 sm:px-6 flex items-center justify-between font-body select-none">
-      {/* Left: Mobile Toggle & Breadcrumb */}
-      <div className="flex items-center gap-3 min-w-0">
+    <header className="sticky top-0 z-20 h-16 bg-white/95 backdrop-blur-md border-b border-stone-200/80 px-4 sm:px-6 flex items-center justify-between font-body select-none">
+      {/* Left: Mobile Menu Toggle & Dynamic Breadcrumb */}
+      <div className="flex items-center space-x-3 sm:space-x-4 min-w-0">
         <button
           type="button"
           onClick={onOpenMobileMenu}
-          className="md:hidden p-2 text-[#525252] hover:text-[#171717] hover:bg-[#F4F4F5] rounded-lg transition-colors duration-150"
+          className="md:hidden p-2 text-stone-600 hover:text-stone-900 hover:bg-stone-100 rounded-xl transition-colors"
           aria-label="Toggle Navigation"
         >
-          <Menu className="w-[18px] h-[18px]" strokeWidth={1.5} />
+          <Menu className="w-5 h-5" />
         </button>
 
-        <div className="flex items-center gap-2 text-xs truncate">
-          <Link href="/admin" className="text-[#737373] hover:text-[#171717] font-normal transition-colors duration-150 hidden sm:inline">
+        <div className="flex items-center space-x-2 text-xs truncate">
+          <Link href="/admin" className="text-stone-400 hover:text-[#C85A32] font-medium transition-colors hidden sm:inline">
             Admin
           </Link>
-          <span className="text-[#737373]/50 hidden sm:inline">/</span>
-          <span className="text-[#737373] hidden md:inline truncate">{currentInfo.section}</span>
-          <span className="text-[#737373]/50 hidden md:inline">/</span>
-          <span className="font-heading font-medium text-[#171717] text-sm truncate">{currentInfo.title}</span>
+          <span className="text-stone-300 hidden sm:inline">/</span>
+          <span className="text-stone-400 hidden md:inline truncate">{currentInfo.section}</span>
+          <span className="text-stone-300 hidden md:inline">/</span>
+          <span className="font-outfit font-bold text-stone-900 text-sm truncate">{currentInfo.title}</span>
         </div>
       </div>
 
-      {/* Right: Search, Role Switcher, Alerts, Profile */}
-      <div className="flex items-center gap-2 shrink-0">
+      {/* Center/Right: Cmd+K Search Trigger, Role Badge, Notifications & Profile */}
+      <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
+        {/* Global Search / Command Menu Trigger */}
         <button
           type="button"
           onClick={onOpenCommandMenu}
-          className="h-9 flex items-center gap-2 px-3 bg-[#F4F4F5] hover:bg-[#E4E4E7]/70 text-[#525252] hover:text-[#171717] rounded-lg text-xs font-normal border border-[#171717]/8 transition-colors duration-150 cursor-pointer"
+          className="flex items-center space-x-2 px-3 py-1.5 bg-[#FAF5EE] hover:bg-[#F5EFE6] text-stone-600 hover:text-stone-900 rounded-xl text-xs font-medium border border-stone-200/70 transition-all cursor-pointer shadow-2xs"
           title="Open Command Palette (Cmd+K)"
         >
-          <Search className="w-3.5 h-3.5 text-[#737373]" strokeWidth={1.5} />
+          <Search className="w-3.5 h-3.5 text-[#C85A32]" />
           <span className="hidden sm:inline">Search modules...</span>
-          <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono bg-white border border-[#171717]/12 rounded text-[#737373]">
+          <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono bg-white border border-stone-300 rounded text-stone-500 shadow-2xs">
             ⌘K
           </kbd>
         </button>
 
-        {/* Role Switcher */}
+        {/* Role Badge & Switcher Dropdown */}
         <div className="relative">
           <button
             type="button"
             onClick={toggleRoleDropdown}
-            className="h-9 flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium bg-[#FAFAFA] text-[#171717] border border-[#171717]/10 hover:bg-[#F4F4F5] transition-colors duration-150 cursor-pointer"
+            className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#FFF9F2] text-[#C85A32] border border-[#C85A32]/20 hover:bg-[#FAF5EE] transition-all cursor-pointer"
             title="Click to simulate role permissions"
             aria-expanded={isRoleDropdownOpen}
           >
-            <Shield className="w-3.5 h-3.5 text-[#737373]" strokeWidth={1.5} />
-            <span className="font-mono text-[11px] font-medium">{currentRole}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-[#737373]" strokeWidth={1.5} />
+            <Shield className="w-3.5 h-3.5 text-[#C85A32]" />
+            <span className="font-mono text-[11px] sm:text-xs font-bold">{currentRole}</span>
+            <ChevronDown className="w-3 h-3 text-[#C85A32]" />
           </button>
 
           {isRoleDropdownOpen && (
             <>
-              <div className="fixed inset-0 z-40" onClick={() => setIsRoleDropdownOpen(false)} />
-              <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] bg-white rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.08)] border border-[#171717]/10 py-1.5 z-50 text-xs">
-                <div className="px-3.5 py-2 border-b border-[#171717]/8">
-                  <div className="font-heading font-medium text-[#171717] text-sm">RBAC role switcher</div>
-                  <div className="text-[#737373] text-[11px] mt-0.5">Preview permission gates & PII masking</div>
+              <div
+                className="fixed inset-0 z-40"
+                onClick={() => setIsRoleDropdownOpen(false)}
+              />
+              <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] bg-white rounded-2xl shadow-xl border border-stone-200 py-2 z-50 text-xs font-body animate-in fade-in-0 zoom-in-95 duration-100">
+                <div className="px-3.5 py-2 border-b border-stone-100">
+                  <div className="font-outfit font-bold text-stone-900 text-sm">RBAC Role Switcher</div>
+                  <div className="text-stone-500 text-[11px]">Select a role to verify permission gates & PII masking.</div>
                 </div>
                 <div className="p-1 space-y-0.5">
                   {ALL_ROLES.map((r) => {
@@ -372,19 +377,20 @@ export default function AdminHeader({ onOpenCommandMenu, onOpenMobileMenu }: Adm
                         type="button"
                         key={r.role}
                         onClick={() => handleRoleChange(r.role)}
-                        className={`w-full text-left px-3 py-2 rounded-lg transition-colors duration-150 cursor-pointer flex items-start justify-between gap-2 ${
+                        className={`w-full text-left px-3 py-2 rounded-xl transition-colors cursor-pointer flex items-start justify-between ${
                           isSelected
-                            ? 'bg-[#F4F4F5] text-[#171717] font-medium'
-                            : 'text-[#525252] hover:bg-[#FAFAFA]'
+                            ? 'bg-[#FFF9F2] text-[#C85A32] font-semibold border border-[#C85A32]/20'
+                            : 'text-stone-700 hover:bg-stone-50'
                         }`}
                       >
                         <div>
-                          <div className="font-mono text-[11px] font-medium text-[#171717]">
+                          <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold">
                             {r.role}
+                            {isSelected && <span className="text-[10px] text-[#C85A32] font-sans font-normal">(Active)</span>}
                           </div>
-                          <div className="text-[11px] text-[#737373] font-normal mt-0.5">{r.desc}</div>
+                          <div className="text-[10px] text-stone-500 font-normal">{r.desc}</div>
                         </div>
-                        {isSelected && <CheckCircle2 className="w-4 h-4 text-[#C85A32] shrink-0 mt-0.5" strokeWidth={1.5} />}
+                        {isSelected && <CheckCircle2 className="w-4 h-4 text-[#C85A32] shrink-0 mt-0.5" />}
                       </button>
                     );
                   })}
@@ -394,19 +400,19 @@ export default function AdminHeader({ onOpenCommandMenu, onOpenMobileMenu }: Adm
           )}
         </div>
 
-        {/* System Alerts */}
+        {/* Quick Notifications Center */}
         <div className="relative">
           <button
             type="button"
             onClick={toggleNotifDropdown}
-            className="relative w-9 h-9 flex items-center justify-center text-[#525252] hover:text-[#171717] hover:bg-[#F4F4F5] rounded-lg transition-colors duration-150 cursor-pointer"
+            className="relative p-2 text-stone-600 hover:text-stone-900 hover:bg-stone-100 rounded-xl transition-colors cursor-pointer"
             aria-label="Notifications"
             aria-expanded={isNotifOpen}
           >
-            <Bell className="w-4 h-4" strokeWidth={1.5} />
+            <Bell className="w-4 h-4" />
             {unreadCount > 0 && (
               <span
-                className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[#C85A32]"
+                className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#C85A32] ring-2 ring-white"
                 aria-hidden="true"
               />
             )}
@@ -415,13 +421,13 @@ export default function AdminHeader({ onOpenCommandMenu, onOpenMobileMenu }: Adm
           {isNotifOpen && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setIsNotifOpen(false)} />
-              <div className="absolute right-0 mt-2 w-80 sm:w-96 max-w-[calc(100vw-1.5rem)] bg-white rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.08)] border border-[#171717]/10 p-3 z-50 text-xs">
-                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#171717]/8">
+              <div className="absolute right-0 mt-2 w-80 sm:w-96 max-w-[calc(100vw-1.5rem)] bg-white rounded-2xl shadow-xl border border-stone-200 p-3 z-50 text-xs font-body animate-in fade-in-0 zoom-in-95 duration-100">
+                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-stone-100">
                   <div className="flex items-center gap-2">
-                    <span className="font-heading font-medium text-[#171717] text-sm">System alerts</span>
+                    <span className="font-outfit font-bold text-stone-900 text-sm">System Alerts</span>
                     {unreadCount > 0 && (
-                      <span className="text-[11px] font-mono tabular-nums text-[#737373]">
-                        {unreadCount} new
+                      <span className="text-[10px] bg-amber-100 text-amber-800 font-semibold px-2 py-0.5 rounded-full">
+                        {unreadCount} New
                       </span>
                     )}
                   </div>
@@ -429,9 +435,9 @@ export default function AdminHeader({ onOpenCommandMenu, onOpenMobileMenu }: Adm
                     <button
                       type="button"
                       onClick={markAllRead}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#C85A32] hover:text-[#9A3412] transition-colors duration-150 cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#C85A32] hover:text-[#B84B24] transition-colors cursor-pointer"
                     >
-                      <CheckCheck className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      <CheckCheck className="w-3.5 h-3.5" />
                       <span>Mark all read</span>
                     </button>
                   )}
@@ -439,28 +445,30 @@ export default function AdminHeader({ onOpenCommandMenu, onOpenMobileMenu }: Adm
 
                 {visibleAlerts.length === 0 ? (
                   <div className="py-6 px-3 text-center">
-                    <CheckCircle2 className="w-5 h-5 text-[#16A34A] mx-auto mb-2" strokeWidth={1.5} />
-                    <div className="font-medium text-[#171717]">All caught up</div>
-                    <div className="text-[11px] text-[#737373] mt-0.5">
-                      No active system alerts right now
+                    <div className="mx-auto w-9 h-9 rounded-full bg-green-50 text-green-600 flex items-center justify-center mb-2">
+                      <CheckCircle2 className="w-4 h-4" />
+                    </div>
+                    <div className="font-semibold text-stone-800">All caught up!</div>
+                    <div className="text-[11px] text-stone-500 mt-0.5">
+                      No active system alerts right now.
                     </div>
                   </div>
                 ) : (
-                  <div className="divide-y divide-[#171717]/6 pt-1">
+                  <div className="divide-y divide-stone-100 pt-1">
                     {visibleAlerts.map((alert) => {
                       const isRead = alertState.read.includes(alert.id);
-                      const iconColor =
+                      const iconBoxClass =
                         alert.tone === 'danger'
-                          ? 'text-[#DC2626]'
+                          ? 'bg-red-50 text-red-600'
                           : alert.tone === 'warning'
-                          ? 'text-[#B45309]'
-                          : 'text-[#16A34A]';
+                          ? 'bg-amber-50 text-amber-600'
+                          : 'bg-green-50 text-green-600';
 
                       return (
                         <div
                           key={alert.id}
-                          className={`group flex items-start gap-1.5 py-1.5 transition-opacity duration-150 ${
-                            isRead ? 'opacity-65 hover:opacity-100' : ''
+                          className={`group flex items-start gap-1.5 py-1.5 rounded-xl transition-colors ${
+                            isRead ? 'opacity-70 hover:opacity-100' : 'bg-[#FFFDF9]'
                           }`}
                         >
                           <Link
@@ -469,20 +477,20 @@ export default function AdminHeader({ onOpenCommandMenu, onOpenMobileMenu }: Adm
                               markAlertRead(alert.id);
                               setIsNotifOpen(false);
                             }}
-                            className="flex-1 min-w-0 flex items-start gap-2.5 px-2 py-1.5 rounded-lg hover:bg-[#F4F4F5] transition-colors duration-150"
+                            className="flex-1 min-w-0 flex items-start space-x-2.5 px-1.5 py-1 rounded-lg hover:bg-stone-50 transition-colors"
                           >
-                            <span className={`mt-0.5 shrink-0 ${iconColor}`}>
+                            <div className={`p-1.5 rounded-lg shrink-0 mt-0.5 ${iconBoxClass}`}>
                               {alert.tone === 'danger' ? (
-                                <AlertTriangle className="w-4 h-4" strokeWidth={1.5} />
+                                <AlertTriangle className="w-3.5 h-3.5" />
                               ) : alert.tone === 'warning' ? (
-                                <ShoppingCart className="w-4 h-4" strokeWidth={1.5} />
+                                <ShoppingCart className="w-3.5 h-3.5" />
                               ) : (
-                                <CheckCircle2 className="w-4 h-4" strokeWidth={1.5} />
+                                <CheckCircle2 className="w-3.5 h-3.5" />
                               )}
-                            </span>
+                            </div>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5">
-                                <span className="font-medium text-[#171717] truncate">{alert.title}</span>
+                                <span className="font-semibold text-stone-800 truncate">{alert.title}</span>
                                 {!isRead && (
                                   <span
                                     className="w-1.5 h-1.5 rounded-full bg-[#C85A32] shrink-0"
@@ -490,9 +498,7 @@ export default function AdminHeader({ onOpenCommandMenu, onOpenMobileMenu }: Adm
                                   />
                                 )}
                               </div>
-                              <div className="text-[11px] text-[#525252] leading-snug mt-0.5">
-                                {alert.description}
-                              </div>
+                              <div className="text-[11px] text-stone-500 leading-snug">{alert.description}</div>
                             </div>
                           </Link>
                           <button
@@ -504,9 +510,9 @@ export default function AdminHeader({ onOpenCommandMenu, onOpenMobileMenu }: Adm
                             }}
                             aria-label={`Dismiss ${alert.title}`}
                             title="Dismiss alert"
-                            className="p-1.5 mt-1 text-[#737373] hover:text-[#171717] hover:bg-[#F4F4F5] rounded-md transition-colors duration-150 cursor-pointer shrink-0"
+                            className="p-1 mt-1 text-stone-400 hover:text-stone-700 hover:bg-stone-100 rounded-lg transition-colors cursor-pointer shrink-0"
                           >
-                            <X className="w-3.5 h-3.5" strokeWidth={1.5} />
+                            <X className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       );
@@ -518,45 +524,45 @@ export default function AdminHeader({ onOpenCommandMenu, onOpenMobileMenu }: Adm
           )}
         </div>
 
-        {/* User Menu */}
+        {/* User Profile Menu */}
         <div className="relative">
           <button
             type="button"
             onClick={toggleUserMenu}
-            className="h-9 flex items-center gap-1.5 px-1.5 rounded-lg hover:bg-[#F4F4F5] transition-colors duration-150 cursor-pointer"
+            className="flex items-center space-x-2 p-1.5 rounded-xl hover:bg-stone-100 transition-colors cursor-pointer"
             aria-label="User Menu"
             aria-expanded={isUserMenuOpen}
           >
-            <div className="w-7 h-7 rounded-md bg-[#171717] flex items-center justify-center text-white font-medium text-xs">
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-[#C85A32] to-[#E67E22] flex items-center justify-center text-white font-bold text-xs shadow-xs">
               {user?.fullName?.charAt(0) || 'A'}
             </div>
-            <ChevronDown className="w-3.5 h-3.5 text-[#737373] hidden sm:inline" strokeWidth={1.5} />
+            <ChevronDown className="w-3.5 h-3.5 text-stone-500 hidden sm:inline" />
           </button>
 
           {isUserMenuOpen && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setIsUserMenuOpen(false)} />
-              <div className="absolute right-0 mt-2 w-56 max-w-[calc(100vw-1.5rem)] bg-white rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.08)] border border-[#171717]/10 py-1.5 z-50 text-xs">
-                <div className="px-3.5 py-2 border-b border-[#171717]/8">
-                  <div className="font-medium text-[#171717] truncate">{user?.fullName || 'Super Admin'}</div>
-                  <div className="text-[#737373] text-[11px] truncate font-mono">{user?.email || 'admin@rangaroo.store'}</div>
+              <div className="absolute right-0 mt-2 w-56 max-w-[calc(100vw-1.5rem)] bg-white rounded-2xl shadow-xl border border-stone-200 py-1.5 z-50 text-xs font-body animate-in fade-in-0 zoom-in-95 duration-100">
+                <div className="px-3.5 py-2 border-b border-stone-100">
+                  <div className="font-semibold text-stone-900 truncate">{user?.fullName || 'Super Admin'}</div>
+                  <div className="text-stone-400 text-[11px] truncate">{user?.email || 'admin@rangaroo.store'}</div>
                 </div>
                 <div className="p-1">
                   <Link
                     href="/admin/staff"
                     onClick={() => setIsUserMenuOpen(false)}
-                    className="flex items-center gap-2 px-3 py-2 rounded-lg text-[#525252] hover:text-[#171717] hover:bg-[#F4F4F5] transition-colors duration-150"
+                    className="flex items-center space-x-2 px-3 py-2 rounded-xl text-stone-700 hover:bg-stone-50 transition-colors"
                   >
-                    <UserCheck className="w-4 h-4 text-[#737373]" strokeWidth={1.5} />
-                    <span>Staff & role access</span>
+                    <UserCheck className="w-3.5 h-3.5 text-stone-500" />
+                    <span>Staff & Role Access</span>
                   </Link>
                   <Link
                     href="/admin/audit-logs"
                     onClick={() => setIsUserMenuOpen(false)}
-                    className="flex items-center gap-2 px-3 py-2 rounded-lg text-[#525252] hover:text-[#171717] hover:bg-[#F4F4F5] transition-colors duration-150"
+                    className="flex items-center space-x-2 px-3 py-2 rounded-xl text-stone-700 hover:bg-stone-50 transition-colors"
                   >
-                    <Sliders className="w-4 h-4 text-[#737373]" strokeWidth={1.5} />
-                    <span>Audit trail</span>
+                    <Sliders className="w-3.5 h-3.5 text-stone-500" />
+                    <span>My Audit Trail</span>
                   </Link>
                   <button
                     type="button"
@@ -565,9 +571,9 @@ export default function AdminHeader({ onOpenCommandMenu, onOpenMobileMenu }: Adm
                       signOut();
                       toast.success('Admin session locked');
                     }}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-[#DC2626] hover:bg-[#FEF2F2] transition-colors duration-150 cursor-pointer text-left"
+                    className="w-full flex items-center space-x-2 px-3 py-2 rounded-xl text-red-600 hover:bg-red-50 transition-colors cursor-pointer text-left"
                   >
-                    <Lock className="w-4 h-4" strokeWidth={1.5} />
+                    <Lock className="w-3.5 h-3.5" />
                     <span>Lock & Sign Out</span>
                   </button>
                 </div>

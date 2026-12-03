@@ -19,6 +19,8 @@ export default function CheckoutPage() {
   const clearCart = useCartStore((state) => state.clearCart);
   const isGiftWrapped = useCartStore((state) => state.isGiftWrapped);
   const giftMessage = useCartStore((state) => state.giftMessage);
+  const storeAppliedCoupon = useCartStore((state) => state.appliedCoupon);
+  const setStoreAppliedCoupon = useCartStore((state) => state.setAppliedCoupon);
   const getCoupon = useAdminStore((state) => state.getCoupon);
   const freeShippingThreshold = useAdminStore((state) => state.siteSettings?.freeShippingThreshold) || 499;
 
@@ -27,7 +29,7 @@ export default function CheckoutPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isFetchingPincode, setIsFetchingPincode] = useState(false);
 
-  // Promo code state
+  // Promo code state (initialized from persisted Cart Drawer coupon if present)
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountValue: number; discountType: string } | null>(null);
 
@@ -45,7 +47,11 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     setMounted(true);
-  }, []);
+    if (storeAppliedCoupon) {
+      setCouponCode(storeAppliedCoupon.code);
+      setAppliedCoupon(storeAppliedCoupon);
+    }
+  }, [storeAppliedCoupon]);
 
   // Sync user details if authenticated
   useEffect(() => {
@@ -123,17 +129,23 @@ export default function CheckoutPage() {
     }
     const found = typeof getCoupon === 'function' ? getCoupon(code) : undefined;
     if (found && (found.isActive === undefined || found.isActive === true)) {
-      setAppliedCoupon({
+      const nextCoupon = {
         code: found.code,
         discountValue: found.discountValue,
-        discountType: found.discountType,
-      });
+        discountType: (found.discountType === 'percentage' ? 'percentage' : 'fixed') as 'percentage' | 'fixed',
+      };
+      setAppliedCoupon(nextCoupon);
+      setStoreAppliedCoupon(nextCoupon);
       toast.success(`Coupon ${found.code} applied! 🎉`);
     } else if (code === 'FIRST10' || code === 'WELCOME10') {
-      setAppliedCoupon({ code, discountValue: 10, discountType: 'percentage' });
+      const nextCoupon = { code, discountValue: 10, discountType: 'percentage' as const };
+      setAppliedCoupon(nextCoupon);
+      setStoreAppliedCoupon(nextCoupon);
       toast.success(`Coupon ${code} applied (10% OFF)! 🎉`);
     } else if (code === 'CRAFT50') {
-      setAppliedCoupon({ code, discountValue: 50, discountType: 'fixed' });
+      const nextCoupon = { code, discountValue: 50, discountType: 'fixed' as const };
+      setAppliedCoupon(nextCoupon);
+      setStoreAppliedCoupon(nextCoupon);
       toast.success(`Coupon ${code} applied (₹50 OFF)! 🎉`);
     } else {
       toast.error('Invalid or expired coupon code');
@@ -667,6 +679,7 @@ export default function CheckoutPage() {
                       type="button"
                       onClick={() => {
                         setAppliedCoupon(null);
+                        setStoreAppliedCoupon(null);
                         setCouponCode('');
                         toast.success('Coupon removed');
                       }}

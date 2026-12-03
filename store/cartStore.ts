@@ -129,6 +129,7 @@ export const useCartStore = create<CartStore>()(
       name: 'rangaroo-cart',
       partialize: (state) => ({
         items: state.items,
+        appliedCoupon: state.appliedCoupon,
         isGiftWrapped: state.isGiftWrapped,
         giftMessage: state.giftMessage,
       }),

@@ -26,12 +26,18 @@ BEGIN
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   ELSE
+    ALTER TABLE public.coupons ADD COLUMN IF NOT EXISTS id UUID DEFAULT gen_random_uuid();
+    UPDATE public.coupons SET id = gen_random_uuid() WHERE id IS NULL;
+    ALTER TABLE public.coupons ALTER COLUMN id SET NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_coupons_id_unique ON public.coupons(id);
+    ALTER TABLE public.coupons ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true;
     ALTER TABLE public.coupons ADD COLUMN IF NOT EXISTS max_discount NUMERIC(10,2);
     ALTER TABLE public.coupons ADD COLUMN IF NOT EXISTS max_uses INTEGER;
     ALTER TABLE public.coupons ADD COLUMN IF NOT EXISTS max_uses_per_user INTEGER DEFAULT 1;
     ALTER TABLE public.coupons ADD COLUMN IF NOT EXISTS used_count INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE public.coupons ADD COLUMN IF NOT EXISTS valid_from TIMESTAMPTZ NOT NULL DEFAULT now();
     ALTER TABLE public.coupons ADD COLUMN IF NOT EXISTS valid_until TIMESTAMPTZ;
+    ALTER TABLE public.coupons ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
   END IF;
 END $$;
 

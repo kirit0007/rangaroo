@@ -23,27 +23,23 @@ function ConfirmationContent() {
   const [copiedToken, setCopiedToken] = useState(false);
 
   useEffect(() => {
-    const duration = 3 * 1000;
-    const animationEnd = Date.now() + duration;
-    const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 0 };
-    const randomInRange = (min: number, max: number) => Math.random() * (max - min) + min;
-
-    const interval: any = setInterval(() => {
-      const timeLeft = animationEnd - Date.now();
-      if (timeLeft <= 0) return clearInterval(interval);
-
-      const particleCount = 50 * (timeLeft / duration);
-      confetti({ ...defaults, particleCount, origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 } });
-      confetti({ ...defaults, particleCount, origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 } });
-    }, 250);
-
     clearCart();
-    return () => clearInterval(interval);
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) return;
+
+    const brandColors = ['#FF5722', '#FFA000', '#10B981', '#FDE68A'];
+    confetti({ particleCount: 45, angle: 60, spread: 55, origin: { x: 0.1, y: 0.65 }, colors: brandColors });
+    const timer = setTimeout(() => {
+      confetti({ particleCount: 45, angle: 120, spread: 55, origin: { x: 0.9, y: 0.65 }, colors: brandColors });
+    }, 180);
+    return () => clearTimeout(timer);
   }, [clearCart]);
 
   const handleCopyToken = () => {
     if (token) {
-      navigator.clipboard.writeText(token);
+      navigator.clipboard?.writeText(token).catch(() => toast.error('Copy failed—please select and copy manually.'));
       setCopiedToken(true);
       toast.success('Tracking token copied to clipboard!');
       setTimeout(() => setCopiedToken(false), 3000);

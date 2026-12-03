@@ -20,11 +20,12 @@ export default function CartDrawer() {
   const setIsGiftWrapped = useCartStore((state) => state.setGiftWrap);
   const giftMessage = useCartStore((state) => state.giftMessage);
   const setGiftMessage = useCartStore((state) => state.setGiftMessage);
+  const appliedCoupon = useCartStore((state) => state.appliedCoupon);
+  const setAppliedCoupon = useCartStore((state) => state.setAppliedCoupon);
   const getCoupon = useAdminStore((state) => state.getCoupon);
 
   const [mounted, setMounted] = useState(false);
   const [couponInput, setCouponInput] = useState('');
-  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountValue: number; discountType: string } | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -66,7 +67,7 @@ export default function CartDrawer() {
       setAppliedCoupon({
         code: found.code,
         discountValue: found.discountValue,
-        discountType: found.discountType,
+        discountType: found.discountType === 'percentage' ? 'percentage' : 'fixed',
       });
       toast.success(`Coupon ${found.code} applied successfully! 🎉`);
     } else {

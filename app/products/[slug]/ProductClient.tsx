@@ -12,6 +12,7 @@ import ProductCard from '@/components/product/ProductCard';
 import ImageGallery from '@/components/storefront/ImageGallery';
 import KitContentsBreakdown from '@/components/storefront/KitContentsBreakdown';
 import VerifiedReviews from '@/components/storefront/VerifiedReviews';
+import { QuantityInputBasic } from '@/components/commerce-ui/quantity-input-basic';
 import toast from 'react-hot-toast';
 
 export default function ProductClient({
@@ -265,28 +266,13 @@ export default function ProductClient({
               {/* Action Stepper, Add to Cart & Buy Now (44x44px touch targets) */}
               <div className="space-y-3 pt-2">
                 <div className="flex items-center gap-3">
-                  {/* Quantity Stepper */}
-                  <div className="flex items-center bg-[#FFFDF9] border border-[#EFE8DE] rounded-2xl overflow-hidden shadow-2xs">
-                    <button
-                      type="button"
-                      onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                      aria-label="Decrease quantity"
-                      className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center text-gray-700 hover:bg-gray-100 font-bold transition-colors"
-                    >
-                      -
-                    </button>
-                    <span className="w-10 text-center font-bold text-gray-900 font-mono select-none">
-                      {quantity}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setQuantity(quantity + 1)}
-                      aria-label="Increase quantity"
-                      className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center text-gray-700 hover:bg-gray-100 font-bold transition-colors"
-                    >
-                      +
-                    </button>
-                  </div>
+                  {/* Quantity Stepper (commerce-ui QuantityInputBasic) */}
+                  <QuantityInputBasic
+                    quantity={quantity}
+                    min={1}
+                    max={Math.max(1, Math.min(20, Number(product.stockQuantity ?? product.stock ?? 10)))}
+                    onChange={setQuantity}
+                  />
 
                   {/* Add To Cart */}
                   <button

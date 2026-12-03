@@ -24,6 +24,7 @@ import { useAdminStore } from '@/store/adminStore';
 import { useAdminSession, getAdminAuthHeaders } from '@/lib/admin/useAdminSession';
 import { products as fallbackProducts } from '@/data/products';
 import { InventoryMovement } from '@/lib/admin/adminTypes';
+import { InventoryDataTable } from '@/components/admin/InventoryDataTable';
 
 interface InventoryItemState {
   id: string;
@@ -278,146 +279,14 @@ export default function InventoryAdminPage() {
       </div>
 
       {activeTab === 'levels' ? (
-        <>
-          {/* Controls Bar */}
-          <div className="bg-white p-4 rounded-2xl border border-stone-200/80 shadow-2xs flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Search inventory by kit title, SKU, or slug..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 bg-[#FAF5EE]/60 border border-stone-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#C85A32]"
-              />
-            </div>
-
-            <div className="flex items-center space-x-2 shrink-0">
-              <span className="text-xs text-stone-500 font-semibold uppercase font-outfit">Filter:</span>
-              <select
-                value={filterStockStatus}
-                onChange={(e) => setFilterStockStatus(e.target.value as any)}
-                className="px-3 py-2 bg-[#FAF5EE]/60 border border-stone-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#C85A32]"
-              >
-                <option value="all">All Items ({inventoryItems.length})</option>
-                <option value="low">Low Stock Warning (&lt; 10)</option>
-                <option value="out">Out of Stock (0)</option>
-                <option value="reserved">Has Active Holds (&gt; 0)</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Inventory Table */}
-          <div className="bg-white rounded-3xl border border-stone-200/80 shadow-2xs overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs font-body">
-                <thead className="bg-[#FAF5EE] text-stone-600 font-semibold uppercase text-[10px] tracking-wider border-b border-stone-200/80">
-                  <tr>
-                    <th className="px-4 py-3">Product / SKU</th>
-                    <th className="px-4 py-3 text-center">Physical Stock</th>
-                    <th className="px-4 py-3 text-center">Reserved Holds</th>
-                    <th className="px-4 py-3 text-center">Available to Sell</th>
-                    <th className="px-4 py-3">Health Status</th>
-                    <th className="px-4 py-3 text-right">Adjustment Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {filteredItems.map((item) => {
-                    const isLow = item.availableStock > 0 && item.availableStock < item.lowStockThreshold;
-                    const isOut = item.availableStock === 0;
-
-                    return (
-                      <tr key={item.id} className="hover:bg-[#FAF5EE]/40 transition-colors">
-                        <td className="px-4 py-3.5">
-                          <div className="flex items-center space-x-3">
-                            <div className="w-10 h-10 rounded-xl bg-stone-100 relative overflow-hidden shrink-0 border border-stone-200">
-                              <Image src={item.image} alt={item.name} fill unoptimized className="object-cover" />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="font-bold text-stone-900 truncate">{item.name}</div>
-                              <div className="text-[11px] text-stone-400 font-mono">
-                                SKU: {item.sku}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* Physical Stock */}
-                        <td className="px-4 py-3.5 text-center font-mono font-bold text-stone-900 text-sm">
-                          {item.physicalStock}
-                        </td>
-
-                        {/* Reserved Stock */}
-                        <td className="px-4 py-3.5 text-center">
-                          {item.reservedStock > 0 ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                              {item.reservedStock} hold(s)
-                            </span>
-                          ) : (
-                            <span className="text-stone-400 font-mono text-xs">0</span>
-                          )}
-                        </td>
-
-                        {/* Available Stock */}
-                        <td className="px-4 py-3.5 text-center">
-                          <span
-                            className={`font-mono font-bold text-sm ${
-                              isOut ? 'text-red-600' : isLow ? 'text-amber-600' : 'text-emerald-700'
-                            }`}
-                          >
-                            {item.availableStock}
-                          </span>
-                        </td>
-
-                        {/* Health Status */}
-                        <td className="px-4 py-3.5">
-                          {isOut ? (
-                            <span className="inline-flex items-center text-[10px] uppercase font-bold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">
-                              Depleted (0)
-                            </span>
-                          ) : isLow ? (
-                            <span className="inline-flex items-center text-[10px] uppercase font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-                              Low Stock Alert
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center text-[10px] uppercase font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                              Optimal
-                            </span>
-                          )}
-                        </td>
-
-                        {/* Action */}
-                        <td className="px-4 py-3.5 text-right">
-                          <button
-                            onClick={() => handleOpenAdjust(item)}
-                            disabled={!canAdjust}
-                            className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl font-semibold text-xs transition-all ${
-                              canAdjust
-                                ? 'bg-[#FFF9F2] text-[#C85A32] border border-[#C85A32]/30 hover:bg-[#FAF5EE] cursor-pointer'
-                                : 'bg-stone-100 text-stone-400 border border-stone-200 cursor-not-allowed'
-                            }`}
-                          >
-                            <SlidersHorizontal className="w-3.5 h-3.5" />
-                            <span>Adjust Stock</span>
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-
-                  {filteredItems.length === 0 && (
-                    <tr>
-                      <td colSpan={6} className="py-12 text-center text-stone-400">
-                        <Boxes className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                        <p className="font-medium text-sm">No inventory items matching filter</p>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </>
+        <InventoryDataTable
+          items={inventoryItems}
+          canAdjust={canAdjust}
+          onAdjust={(row) => {
+            const matched = inventoryItems.find((item) => item.id === row.id);
+            if (matched) handleOpenAdjust(matched);
+          }}
+        />
       ) : (
         /* Movement History Table */
         <div className="bg-white rounded-3xl border border-stone-200/80 shadow-2xs overflow-hidden">

@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Image from 'next/image';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ZoomIn, ChevronLeft, ChevronRight } from 'lucide-react';
+import useEmblaCarousel from 'embla-carousel-react';
+import { ZoomIn, ChevronLeft, ChevronRight, X } from 'lucide-react';
 
 interface ImageGalleryProps {
   images: string[];
@@ -18,148 +18,205 @@ export default function ImageGallery({
   discountPercent = 0,
   className = '',
 }: ImageGalleryProps) {
-  const [activeIndex, setActiveIndex] = useState(0);
+  const displayImages = images.length > 0 ? images : ['/logo.png'];
+  const [selectedIndex, setSelectedIndex] = useState(0);
   const [imgErrorMap, setImgErrorMap] = useState<Record<number, boolean>>({});
   const [isZoomOpen, setIsZoomOpen] = useState(false);
 
-  const displayImages = images.length > 0 ? images : ['/logo.png'];
-  const currentImg = imgErrorMap[activeIndex] ? '/logo.png' : displayImages[activeIndex];
+  const [emblaMainRef, emblaMainApi] = useEmblaCarousel({
+    loop: displayImages.length > 1,
+    align: 'start',
+    dragFree: false,
+  });
 
-  const handlePrev = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setActiveIndex((prev) => (prev === 0 ? displayImages.length - 1 : prev - 1));
-  };
+  const [emblaThumbsRef, emblaThumbsApi] = useEmblaCarousel({
+    containScroll: 'keepSnaps',
+    dragFree: true,
+  });
 
-  const handleNext = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setActiveIndex((prev) => (prev === displayImages.length - 1 ? 0 : prev + 1));
-  };
+  const onThumbClick = useCallback(
+    (index: number) => {
+      if (!emblaMainApi) return;
+      emblaMainApi.scrollTo(index);
+    },
+    [emblaMainApi]
+  );
+
+  const onSelect = useCallback(() => {
+    if (!emblaMainApi) return;
+    const idx = emblaMainApi.selectedScrollSnap();
+    setSelectedIndex(idx);
+    emblaThumbsApi?.scrollTo(idx);
+  }, [emblaMainApi, emblaThumbsApi]);
+
+  useEffect(() => {
+    if (!emblaMainApi) return;
+    onSelect();
+    emblaMainApi.on('select', onSelect).on('reInit', onSelect);
+    return () => {
+      emblaMainApi.off('select', onSelect).off('reInit', onSelect);
+    };
+  }, [emblaMainApi, onSelect]);
+
+  useEffect(() => {
+    if (!isZoomOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsZoomOpen(false);
+      if (e.key === 'ArrowLeft') emblaMainApi?.scrollPrev();
+      if (e.key === 'ArrowRight') emblaMainApi?.scrollNext();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isZoomOpen, emblaMainApi]);
+
+  const getSrc = (idx: number) => (imgErrorMap[idx] ? '/logo.png' : displayImages[idx]);
 
   return (
-    <div className={`space-y-4 ${className}`} aria-label="Product Image Gallery">
-      {/* Main Feature Image Container */}
-      <div
-        className="relative aspect-square w-full bg-[#FFFDF9] rounded-3xl overflow-hidden border border-[#EFE8DE] shadow-sm group cursor-pointer"
-        onClick={() => setIsZoomOpen(true)}
-      >
-        <Image
-          src={currentImg}
-          alt={`${productName} - View ${activeIndex + 1}`}
-          fill
-          priority
-          sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 40vw"
-          className="object-cover transition-transform duration-500 group-hover:scale-105"
-          onError={() => setImgErrorMap((prev) => ({ ...prev, [activeIndex]: true }))}
-        />
+    <div className={`space-y-3.5 ${className}`} aria-label="Product Image Gallery">
+      {/* Main Swipeable Embla Viewport */}
+      <div className="relative rounded-3xl overflow-hidden border border-border bg-card shadow-xs group">
+        <div className="overflow-hidden touch-pan-y" ref={emblaMainRef}>
+          <div className="flex">
+            {displayImages.map((_, idx) => (
+              <div
+                key={idx}
+                className="relative flex-[0_0_100%] min-w-0 aspect-square cursor-zoom-in"
+                onClick={() => setIsZoomOpen(true)}
+              >
+                <Image
+                  src={getSrc(idx)}
+                  alt={`${productName} - View ${idx + 1}`}
+                  fill
+                  priority={idx === 0}
+                  sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 45vw"
+                  className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                  onError={() => setImgErrorMap((prev) => ({ ...prev, [idx]: true }))}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
 
         {/* Discount Badge */}
         {discountPercent > 0 && (
-          <div className="absolute top-4 right-4 z-10">
-            <span className="px-3.5 py-1.5 text-xs sm:text-sm font-extrabold bg-[#FF5722] text-white rounded-full shadow-md tracking-wide">
+          <div className="absolute top-4 right-4 z-10 pointer-events-none">
+            <span className="px-3.5 py-1.5 text-xs sm:text-sm font-extrabold bg-primary text-primary-foreground rounded-full shadow-md tracking-wide">
               Save {discountPercent}%
             </span>
           </div>
         )}
 
-        {/* Zoom Hint */}
-        <div className="absolute bottom-4 right-4 z-10 bg-white/90 backdrop-blur-md text-gray-800 p-2.5 rounded-full shadow-sm opacity-80 group-hover:opacity-100 transition-opacity flex items-center gap-1.5 text-xs font-semibold">
-          <ZoomIn className="w-4 h-4 text-[#FF5722]" />
-          <span className="hidden sm:inline">Click to Zoom</span>
-        </div>
+        {/* Zoom Button */}
+        <button
+          type="button"
+          onClick={() => setIsZoomOpen(true)}
+          aria-label="Zoom product image"
+          className="absolute bottom-4 right-4 z-10 min-w-[44px] min-h-[44px] bg-white/90 backdrop-blur-md text-foreground px-3 py-2 rounded-full shadow-sm flex items-center gap-1.5 text-xs font-semibold hover:bg-white transition-colors cursor-pointer"
+        >
+          <ZoomIn className="w-4 h-4 text-primary" />
+          <span className="hidden sm:inline">Zoom</span>
+        </button>
 
-        {/* Prev / Next Nav Buttons (min 44x44px touch targets) */}
+        {/* Prev / Next Controls */}
         {displayImages.length > 1 && (
           <>
             <button
               type="button"
-              onClick={handlePrev}
-              aria-label="Previous image"
-              className="absolute left-3 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-white/90 text-gray-800 shadow-md flex items-center justify-center hover:bg-white active:scale-95 transition-all z-20 focus-visible:ring-2 focus-visible:ring-[#FF5722]"
+              onClick={(e) => { e.stopPropagation(); emblaMainApi?.scrollPrev(); }}
+              aria-label="Previous product image"
+              className="absolute left-3 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] rounded-full bg-white/90 text-foreground shadow-md flex items-center justify-center hover:bg-white active:scale-95 transition-all z-20 cursor-pointer"
             >
-              <ChevronLeft className="w-5 h-5 text-gray-800" />
+              <ChevronLeft className="w-5 h-5" />
             </button>
             <button
               type="button"
-              onClick={handleNext}
-              aria-label="Next image"
-              className="absolute right-3 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-white/90 text-gray-800 shadow-md flex items-center justify-center hover:bg-white active:scale-95 transition-all z-20 focus-visible:ring-2 focus-visible:ring-[#FF5722]"
+              onClick={(e) => { e.stopPropagation(); emblaMainApi?.scrollNext(); }}
+              aria-label="Next product image"
+              className="absolute right-3 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] rounded-full bg-white/90 text-foreground shadow-md flex items-center justify-center hover:bg-white active:scale-95 transition-all z-20 cursor-pointer"
             >
-              <ChevronRight className="w-5 h-5 text-gray-800" />
+              <ChevronRight className="w-5 h-5" />
             </button>
+
+            {/* Mobile Swipe Dot Indicators */}
+            <div className="absolute bottom-4 left-4 z-10 flex items-center gap-1.5 bg-white/85 backdrop-blur-sm px-2.5 py-1.5 rounded-full sm:hidden">
+              {displayImages.map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => onThumbClick(idx)}
+                  aria-label={`View image ${idx + 1}`}
+                  className={`h-2 rounded-full transition-all ${
+                    idx === selectedIndex ? 'w-5 bg-primary' : 'w-2 bg-foreground/25'
+                  }`}
+                />
+              ))}
+            </div>
           </>
         )}
       </div>
 
-      {/* Thumbnails Row (each button min 44x44px) */}
+      {/* Synchronized Embla Thumbnail Strip */}
       {displayImages.length > 1 && (
-        <div
-          className="flex items-center gap-3 overflow-x-auto pb-2 hide-scrollbar"
-          role="tablist"
-          aria-label="Product thumbnails"
-        >
-          {displayImages.map((img, idx) => {
-            const isSelected = activeIndex === idx;
-            const src = imgErrorMap[idx] ? '/logo.png' : img;
-            return (
+        <div className="overflow-hidden" ref={emblaThumbsRef}>
+          <div className="flex gap-2.5">
+            {displayImages.map((_, idx) => (
               <button
                 key={idx}
                 type="button"
-                role="tab"
-                aria-selected={isSelected}
-                aria-label={`View image ${idx + 1} of ${displayImages.length}`}
-                onClick={() => setActiveIndex(idx)}
-                className={`relative min-w-[54px] min-h-[54px] w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border-2 transition-all shrink-0 focus-visible:ring-2 focus-visible:ring-[#FF5722] ${
-                  isSelected
-                    ? 'border-[#FF5722] shadow-md ring-2 ring-[#FF5722]/30 scale-102'
-                    : 'border-[#EFE8DE] opacity-70 hover:opacity-100 hover:border-gray-400'
+                onClick={() => onThumbClick(idx)}
+                aria-label={`Select thumbnail ${idx + 1}`}
+                aria-current={idx === selectedIndex ? 'true' : undefined}
+                className={`relative flex-[0_0_72px] h-[72px] rounded-2xl overflow-hidden border-2 transition-all cursor-pointer ${
+                  idx === selectedIndex
+                    ? 'border-primary ring-2 ring-primary/20 scale-[1.02]'
+                    : 'border-border opacity-75 hover:opacity-100'
                 }`}
               >
                 <Image
-                  src={src}
+                  src={getSrc(idx)}
                   alt={`${productName} thumbnail ${idx + 1}`}
                   fill
-                  sizes="80px"
+                  sizes="72px"
                   className="object-cover"
                   onError={() => setImgErrorMap((prev) => ({ ...prev, [idx]: true }))}
                 />
               </button>
-            );
-          })}
+            ))}
+          </div>
         </div>
       )}
 
-      {/* Lightbox Modal */}
-      <AnimatePresence>
-        {isZoomOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 sm:p-8"
+      {/* Accessible Lightbox Modal */}
+      {isZoomOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${productName} enlarged image`}
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setIsZoomOpen(false)}
+        >
+          <button
+            type="button"
             onClick={() => setIsZoomOpen(false)}
+            aria-label="Close zoom view"
+            className="absolute top-5 right-5 min-w-[44px] min-h-[44px] rounded-full bg-white/15 text-white hover:bg-white/25 flex items-center justify-center cursor-pointer"
           >
-            <div
-              className="relative max-w-4xl max-h-[85vh] w-full aspect-square bg-[#FFFDF9] rounded-3xl overflow-hidden shadow-2xl border border-white/20 p-2"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <Image
-                src={currentImg}
-                alt={`${productName} zoomed preview`}
-                fill
-                className="object-contain p-4"
-              />
-              <button
-                type="button"
-                onClick={() => setIsZoomOpen(false)}
-                aria-label="Close zoom preview"
-                className="absolute top-4 right-4 min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-black/70 text-white flex items-center justify-center font-bold text-lg hover:bg-black transition-colors"
-              >
-                ✕
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            <X className="w-6 h-6" />
+          </button>
+          <div
+            className="relative w-full max-w-2xl aspect-square rounded-2xl overflow-hidden bg-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Image
+              src={getSrc(selectedIndex)}
+              alt={`${productName} zoomed view`}
+              fill
+              sizes="(max-width: 768px) 100vw, 672px"
+              className="object-contain"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

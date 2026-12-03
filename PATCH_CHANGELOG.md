@@ -18,3 +18,16 @@ All P0, P1, P2, and P3 findings from the codebase audit have been patched in thi
 2. Set `CRON_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and `GUEST_TRACKING_HMAC_SECRET_V1` (32+ random bytes each) in Vercel Environment Variables.
 3. Apply `supabase/migrations/20261203000001_security_and_checkout_hardening.sql` to your Supabase database.
 4. Keep your existing local `tsconfig.json`, `app/robots.ts`, and `store/wishlistStore.ts` (those 3 files failed RAR5 extraction from the upload and are excluded from this zip so your local copies are not overwritten).
+
+## UI/UX, Conversion & Admin Panel Upgrades
+- **Storefront Conversion (`commerce-ui`, `embla-carousel-react`, `canvas-confetti`)**:
+  - Added reusable `components/commerce-ui/` primitives: `PriceFormatSale`, `QuantityInputBasic` (44px touch targets + stock caps), `StarRatingBasic`, and `ReviewCard` (strictly gated `Verified Buyer` badge).
+  - Upgraded `components/storefront/ImageGallery.tsx` to a touch-swipeable `embla-carousel-react` mobile gallery with synchronized thumbnail strip, mobile dot indicators, keyboard-accessible lightbox, and responsive `next/image` `sizes`.
+  - Added subtle brand-colored `canvas-confetti` pops (respecting `prefers-reduced-motion`) on Free Shipping unlock in `components/storefront/FreeShippingBar.tsx` and refined `app/order-confirmation/page.tsx`.
+  - Added `"embla-carousel-react": "^8.6.0"` to `package.json`.
+- **Brand Consistency & Polish (`tweakcn` + `impeccable`)**:
+  - Locked in Tailwind v4 `@theme inline` + `:root` semantic brand tokens in `app/globals.css` (warm craft linen `#FFFDF9`, terracotta `#EA580C`, deep ink `#1A1A2E`, sandstone `#EFE8DE`) and fixed line-1 font-import syntax.
+  - Polished `app/page.tsx` (removed `opacity: 0` LCP hero delay), `app/products/[slug]/ProductClient.tsx` (integrated `QuantityInputBasic`, hydration-safe delivery date, responsive guarantees bar), and `app/checkout/page.tsx` (synced Cart Drawer coupon state).
+- **Admin Panel Upgrade (`tablecn` / `@tanstack/react-table`)**:
+  - Built reusable `components/admin/AdminDataTable.tsx` with sortable headers, instant search, faceted filter pills with live counts, pagination, and a floating bulk-action bar.
+  - Wired `OrdersDataTable`, `InventoryDataTable`, and `CustomersDataTable` into `app/admin/orders/page.tsx`, `app/admin/inventory/page.tsx`, and `app/admin/customers/page.tsx`.
