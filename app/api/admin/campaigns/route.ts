@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
-import { requireAdminPermission, logAdminAction } from '@/lib/admin/adminAuth';
+import { requireAdminPermission, checkRolePermission, logAdminAction } from '@/lib/admin/adminAuth';
 import { revalidatePath } from 'next/cache';
 
 export const dynamic = 'force-dynamic';
@@ -266,7 +266,7 @@ export async function POST(request: NextRequest) {
     // Also register coupon code in public.coupons table so storefront can redeem it!
     const supabase = createServerClient();
     try {
-      await supabase.from('coupons').upsert({
+      if (checkRolePermission(auth.admin.role, 'coupons.manage')) await supabase.from('coupons').upsert({
         code: cleanCode,
         discount_type: newCampaign.discountType,
         discount_value: newCampaign.discountValue,

@@ -1,3 +1,5 @@
+const FULFILLMENT_STATUSES = new Set(['pending', 'confirmed', 'processing', 'shipped', 'in_transit', 'out_for_delivery', 'delivered']);
+import { validateIdentifier } from '@/lib/security/validators';
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { requireAdminPermission, logAdminAction } from '@/lib/admin/adminAuth';
@@ -201,7 +203,7 @@ export async function POST(request: NextRequest) {
           status: 'processing',
           updated_at: new Date().toISOString(),
         })
-        .or(`id.eq.${orderId},order_number.eq.${orderId}`)
+        .eq(validateIdentifier(orderId).isUuid ? 'id' : 'order_number', validateIdentifier(orderId).value)
         .select()
         .single();
 
@@ -252,7 +254,7 @@ export async function POST(request: NextRequest) {
       const { error: updErr } = await supabase
         .from('orders')
         .update(updateData)
-        .or(`id.eq.${orderId},order_number.eq.${orderId}`);
+        .eq(validateIdentifier(orderId).isUuid ? 'id' : 'order_number', validateIdentifier(orderId).value);
 
       if (updErr) {
         return NextResponse.json({ error: updErr.message }, { status: 400 });

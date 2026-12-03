@@ -1,3 +1,4 @@
+import { safeCsvCell } from '@/lib/security/validators';
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { requireAdminPermission, checkRolePermission } from '@/lib/admin/adminAuth';
@@ -23,9 +24,13 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const range = searchParams.get('range') || '30d';
+    const ALLOWED_RANGES = new Set(['7d', '30d', '90d', '12m']);
+    const rawRange = searchParams.get('range') || '30d';
+    const range = ALLOWED_RANGES.has(rawRange) ? rawRange : '30d';
     const exportFormat = searchParams.get('export'); // 'csv' or null
-    const reportType = searchParams.get('report') || 'overview'; // 'overview', 'revenue', 'orders', 'products', 'categories'
+    const ALLOWED_REPORTS = new Set(['overview', 'revenue', 'orders', 'products', 'categories']);
+    const rawReport = searchParams.get('report') || 'overview';
+    const reportType = ALLOWED_REPORTS.has(rawReport) ? rawReport : 'overview'; // 'overview', 'revenue', 'orders', 'products', 'categories'
 
     const now = new Date();
     let startDate: Date;
@@ -178,6 +183,9 @@ export async function GET(request: NextRequest) {
 
     // CSV Export
     if (exportFormat === 'csv') {
+      if (reportType === 'orders' && !checkRolePermission(auth.admin.role, 'customers.export')) {
+        return NextResponse.json({ error: 'Forbidden: customers.export permission required' }, { status: 403 });
+      }
       let csvContent = '';
       if (reportType === 'products') {
         csvContent = 'Product ID,Product Name,Category,Units Sold,Revenue (INR),Order Count\n';

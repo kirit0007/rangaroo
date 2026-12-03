@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAdminStore } from '@/store/adminStore';
-import { useAdminSession } from '@/lib/admin/useAdminSession';
+import { useAdminSession, getAdminAuthHeaders } from '@/lib/admin/useAdminSession';
 import { products as fallbackProducts } from '@/data/products';
 import { InventoryMovement } from '@/lib/admin/adminTypes';
 
@@ -186,7 +186,30 @@ export default function InventoryAdminPage() {
     const diff = newStockValue - selectedProduct.physicalStock;
     const actorEmail = user?.email || 'admin@rangaroo.store';
 
-    // Optimistic update in client store
+    // Send to backend API with authoritative auth headers
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch('/api/admin/inventory', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          productId: selectedProduct.id,
+          newStock: newStockValue,
+          notes: `${adjustReason} - ${adjustNotes}`,
+          adminId: user?.id,
+        }),
+      });
+
+      if (res.status === 401 || res.status === 403) {
+        const errData = await res.json().catch(() => ({}));
+        toast.error(errData.error || 'Unauthorized: Admin privileges required');
+        return;
+      }
+    } catch {
+      // In-memory update applies if backend is unreachable in dev
+    }
+
+    // Update client store
     updateProduct(selectedProduct.id, { stockQuantity: newStockValue });
 
     // Append to movement ledger
@@ -207,22 +230,6 @@ export default function InventoryAdminPage() {
     };
 
     setMovements((prev) => [newMovement, ...prev]);
-
-    // Send to backend API if available
-    try {
-      await fetch('/api/admin/inventory', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          productId: selectedProduct.id,
-          newStock: newStockValue,
-          notes: `${adjustReason} - ${adjustNotes}`,
-          adminId: user?.id,
-        }),
-      });
-    } catch {
-      // In-memory update already applied
-    }
 
     toast.success(
       `Stock adjusted for ${selectedProduct.name} (${diff >= 0 ? `+${diff}` : diff}) units`

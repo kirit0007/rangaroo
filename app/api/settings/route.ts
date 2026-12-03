@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
-import { isUserAdmin } from '@/lib/auth/serverAuth';
+import { requireAdminPermission } from '@/lib/admin/adminAuth';
 
 export interface SiteSettings {
   storeName: string;
@@ -22,20 +22,20 @@ export interface SiteSettings {
 
 export const defaultSettings: SiteSettings = {
   storeName: 'Rangaroo Store',
-  announcementText: '🎨 Free Express Shipping above ₹499! 🦘',
-  heroTitle: 'Where Little Hands Create Big Smiles',
-  heroSubtitle: 'Premium DIY Paint Kits for Kids — Plaster Figurines, Non-Toxic Colors & Beautiful Gift Packaging',
+  announcementText: 'Free shipping on orders above ₹499 across India',
+  heroTitle: 'Hand-poured plaster paint kits for kids',
+  heroSubtitle: 'Matte plaster figurines, washable non-toxic colors, and fine brushes packed in gift-ready boxes across India',
   contactPhone: '+91 87936 87379',
   contactEmail: 'hello@rangaroo.store',
   standardShippingRate: 50,
   freeShippingThreshold: 499,
-  footerTagline: '"Paint. Create. Imagine."',
-  footerDescription: 'Premium DIY Paint Kits for Kids. Sparking creativity and building fine motor skills one canvas at a time. Safe, non-toxic, and endlessly fun!',
-  contactLocation: 'India IN (Shipping Nationwide)',
+  footerTagline: 'Paint, create, imagine',
+  footerDescription: 'Hand-poured plaster figurine paint kits with washable non-toxic colors, packed in India for children ages 3 to 10.',
+  contactLocation: 'India, shipping nationwide',
   instagramHandle: 'ranga.roo',
   instagramUrl: 'https://www.instagram.com/ranga.roo/',
   whatsappNumber: '+91 87936 87379',
-  copyrightText: '© 2026 Rangaroo. Made with ❤️ in India.',
+  copyrightText: '© 2026 Rangaroo. Hand-poured in India.',
 };
 
 // Global memory store for persistent settings propagation across edge nodes/sessions
@@ -81,14 +81,31 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const isAdmin = await isUserAdmin(request);
-    if (!isAdmin) {
-      return NextResponse.json({ error: 'Unauthorized: Admin privileges required' }, { status: 403 });
-    }
+    const auth = await requireAdminPermission(request, 'settings.manage');
+    if (auth.errorResponse) return auth.errorResponse;
 
     const body = await request.json();
-    const updatedSettings: SiteSettings = { ...globalSettingsStore, ...body };
-    globalSettingsStore = updatedSettings;
+    const ALLOWED_KEYS: (keyof SiteSettings)[] = [
+      'storeName', 'announcementText', 'heroTitle', 'heroSubtitle',
+      'contactPhone', 'contactEmail', 'standardShippingRate', 'freeShippingThreshold',
+      'footerTagline', 'footerDescription', 'contactLocation', 'instagramHandle',
+      'instagramUrl', 'whatsappNumber', 'copyrightText',
+    ];
+    const sanitized: Partial<SiteSettings> = {};
+    for (const key of ALLOWED_KEYS) {
+      if (body[key] !== undefined) (sanitized as any)[key] = body[key];
+    }
+    if (sanitized.standardShippingRate !== undefined) {
+      sanitized.standardShippingRate = Math.max(0, Number(sanitized.standardShippingRate) || 0);
+    }
+    if (sanitized.freeShippingThreshold !== undefined) {
+      sanitized.freeShippingThreshold = Math.max(0, Number(sanitized.freeShippingThreshold) || 0);
+    }
+    if (sanitized.instagramUrl && !/^https?:\/\//i.test(String(sanitized.instagramUrl))) {
+      return NextResponse.json({ error: 'Invalid instagramUrl protocol' }, { status: 400 });
+    }
+
+    const updatedSettings: SiteSettings = { ...globalSettingsStore, ...sanitized };
 
     const supabase = createServerClient();
     const { error: upsertError } = await supabase
@@ -100,8 +117,10 @@ export async function POST(request: NextRequest) {
       });
 
     if (upsertError) {
-      console.warn('Could not upsert into Supabase site_settings table (will use server memory):', upsertError.message);
+      console.error('Failed to persist site_settings:', upsertError.message);
+      return NextResponse.json({ error: 'Failed to save site settings' }, { status: 500 });
     }
+    globalSettingsStore = updatedSettings;
 
     return NextResponse.json({
       success: true,

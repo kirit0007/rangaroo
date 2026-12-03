@@ -1,3 +1,4 @@
+import { createClient } from '@/lib/supabase/client';
 'use client';
 
 import React, { useState } from 'react';
@@ -64,10 +65,20 @@ export default function AuthModal() {
         }
         toast.success('Account created successfully!');
         closeAuthModal();
-      } else if (mode === 'forgot') {
-        if (!email) throw new Error('Please enter your email');
-        await new Promise(resolve => setTimeout(resolve, 800));
-        toast.success('Password reset email sent to ' + email);
+            } else if (mode === 'forgot') {
+        if (!email.trim()) {
+          toast.error('Please enter your email address');
+          return;
+        }
+        const supabase = createClient();
+        const { error: resetErr } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: `${window.location.origin}/auth/callback`,
+        });
+        if (resetErr) {
+          toast.error(resetErr.message || 'Unable to send reset link');
+          return;
+        }
+        toast.success('If an account exists for that email, a password reset link has been sent.');
         setAuthModalMode('login');
       }
     } catch (err: any) {

@@ -398,22 +398,25 @@ export async function runPaymentReconciliation(): Promise<ReconciliationResult> 
               break;
             }
 
-            // Cancel order, release coupon, and cancel inventory reservation
+            // Release inventory reservation FIRST (before marking order CANCELLED) so reserved_quantity is restored
+            const { error: cancelResErr } = await supabase.rpc('cancel_order_reservation', {
+              p_order_id: order.id,
+              p_reason: 'Reconciliation expiration: payment attempts failed or checkout abandoned',
+            });
+            if (cancelResErr) {
+              result.errors.push(`Order ${order.order_number}: cancel_order_reservation error: ${cancelResErr.message}`);
+              continue;
+            }
+            await supabase.rpc('release_coupon_usage', { p_order_id: order.id });
+
             await supabase
               .from('orders')
               .update({
                 payment_status: 'failed',
-                order_status: 'CANCELLED',
                 status: 'cancelled',
                 updated_at: new Date().toISOString(),
               })
               .eq('id', order.id);
-
-            await supabase.rpc('release_coupon_usage', { p_order_id: order.id });
-            await supabase.rpc('cancel_order_reservation', {
-              p_order_id: order.id,
-              p_reason: 'Reconciliation expiration: payment attempts failed or checkout abandoned',
-            });
 
             result.reconciledFailed++;
           } else {

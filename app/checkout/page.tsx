@@ -201,9 +201,19 @@ export default function CheckoutPage() {
 
     try {
       // 1. Authoritative server checkout call
+      let authHeader: Record<string, string> = {};
+      try {
+        const { createClient } = await import('@/lib/supabase/client');
+        const { data: { session } } = await createClient().auth.getSession();
+        if (session?.access_token) {
+          authHeader = { Authorization: `Bearer ${session.access_token}` };
+        }
+      } catch {
+        // Guest checkout fallback
+      }
       const res = await fetch('/api/checkout', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeader },
         body: JSON.stringify({
           items: items.map((it: any) => ({
             productId: it.productId || it.id,

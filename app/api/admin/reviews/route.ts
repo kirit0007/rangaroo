@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
-import { requireAdminPermission, logAdminAction } from '@/lib/admin/adminAuth';
+import { requireAdminPermission, checkRolePermission, maskCustomerPII, logAdminAction } from '@/lib/admin/adminAuth';
 import { revalidatePath } from 'next/cache';
 
 export const dynamic = 'force-dynamic';

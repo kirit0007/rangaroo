@@ -1,3 +1,4 @@
+import { safeJsonLd } from '@/lib/security/validators';
 import type { Metadata } from 'next';
 import { Outfit, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
@@ -78,7 +79,7 @@ export default function RootLayout({
       <head>
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
         />
       </head>
       <body className={`${outfit.variable} ${plusJakarta.variable} antialiased bg-[var(--brand-cream)] text-gray-900 font-body overflow-x-hidden min-h-screen flex flex-col`}>

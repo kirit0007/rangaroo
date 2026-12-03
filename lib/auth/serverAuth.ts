@@ -1,21 +1,9 @@
-import { createServerClient } from '@/lib/supabase/server';
 import { NextRequest } from 'next/server';
-import { getAuthoritativeAdminUser } from '@/lib/admin/adminAuth';
+import { getAuthenticatedSupabaseUser, getAuthoritativeAdminUser } from '@/lib/admin/adminAuth';
 
 export async function getAuthenticatedUser(request: NextRequest) {
   try {
-    const authHeader = request.headers.get('authorization');
-    const supabase = createServerClient();
-
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.replace('Bearer ', '');
-      const { data: { user }, error } = await supabase.auth.getUser(token);
-      if (user && !error) {
-        return user;
-      }
-    }
-
-    return null;
+    return await getAuthenticatedSupabaseUser(request);
   } catch {
     return null;
   }

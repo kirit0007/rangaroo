@@ -13,67 +13,78 @@ export default function AuthCallbackPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
+    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+    let subscription: { unsubscribe: () => void } | undefined;
+
+    const mapRole = (appMeta: Record<string, unknown> | undefined): 'admin' | 'customer' =>
+      appMeta?.role === 'admin' ? 'admin' : 'customer';
+
     const handleAuthCallback = async () => {
       try {
         const supabase = createClient();
-        
-        // Listen for auth state change
-        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+
+        const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+          if (!active) return;
           if (session?.user) {
             setUser({
               id: session.user.id,
               email: session.user.email || '',
               fullName: session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || '',
-              role: session.user.user_metadata?.role || 'customer',
+              role: mapRole(session.user.app_metadata),
             });
-            subscription.unsubscribe();
+            subscription?.unsubscribe();
             router.push('/');
           }
         });
+        subscription = data.subscription;
 
-        // Exchange code if PKCE parameter exists
         const searchParams = new URLSearchParams(window.location.search);
         const code = searchParams.get('code');
         if (code) {
-          const { data, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+          const { data: exData, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
           if (exchangeError) throw exchangeError;
-          if (data.session?.user) {
+          if (active && exData.session?.user) {
             setUser({
-              id: data.session.user.id,
-              email: data.session.user.email || '',
-              fullName: data.session.user.user_metadata?.full_name || data.session.user.email?.split('@')[0] || '',
-              role: data.session.user.user_metadata?.role || 'customer',
+              id: exData.session.user.id,
+              email: exData.session.user.email || '',
+              fullName: exData.session.user.user_metadata?.full_name || exData.session.user.email?.split('@')[0] || '',
+              role: mapRole(exData.session.user.app_metadata),
             });
             router.push('/');
             return;
           }
         }
 
-        // Check getSession fallback
         const { data: { session }, error: sessionError } = await supabase.auth.getSession();
         if (sessionError) throw sessionError;
-        if (session?.user) {
+        if (active && session?.user) {
           setUser({
             id: session.user.id,
             email: session.user.email || '',
             fullName: session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || '',
-            role: session.user.user_metadata?.role || 'customer',
+            role: mapRole(session.user.app_metadata),
           });
           router.push('/');
-        } else {
-          // If no session found after 2 seconds, redirect to home
-          setTimeout(() => {
-            router.push('/');
+        } else if (active) {
+          fallbackTimer = setTimeout(() => {
+            if (active) router.push('/');
           }, 2000);
         }
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : 'Authentication failed';
         console.error('Auth callback error:', message);
-        setError(message);
+        if (active) setError(message);
       }
     };
 
     handleAuthCallback();
+
+    return () => {
+      active = false;
+      subscription?.unsubscribe();
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+    };
   }, [router, setUser]);
 
   return (
@@ -86,10 +97,7 @@ export default function AuthCallbackPage() {
             </div>
             <h1 className="text-2xl font-bold text-gray-900 mb-2">Authentication Failed</h1>
             <p className="text-gray-600 mb-6 text-sm">{error}</p>
-            <Link
-              href="/"
-              className="btn-primary py-3 px-6 text-sm font-bold"
-            >
+            <Link href="/" className="btn-primary py-3 px-6 text-sm font-bold">
               Go to Home Page
             </Link>
           </div>

@@ -1,3 +1,4 @@
+import { sendOrderConfirmationEmail } from '@/lib/email';
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import crypto from 'crypto';
@@ -104,7 +105,15 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Normal successful fulfillment: trigger confirmation email (fire-and-forget)
+    // Confirm reserved coupon usage atomically
+    const { error: couponConfirmErr } = await supabase.rpc('confirm_coupon_usage', {
+      p_order_id: order.id,
+    });
+    if (couponConfirmErr) {
+      console.error('[Verify] confirm_coupon_usage RPC error (non-fatal):', couponConfirmErr);
+    }
+
+    // Normal successful fulfillment: send confirmation email directly (awaited, no service-role HTTP header)
     try {
       const { data: fullOrder } = await supabase
         .from('orders')
@@ -112,19 +121,25 @@ export async function POST(request: NextRequest) {
         .eq('id', order.id)
         .single();
 
-      if (fullOrder) {
-        const internalSecret = process.env.INTERNAL_API_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
-        fetch(`${process.env.NEXT_PUBLIC_APP_URL || 'https://rangaroo.store'}/api/email/order-confirmation`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(internalSecret ? { 'x-internal-secret': internalSecret } : {}),
-          },
-          body: JSON.stringify({
-            order: fullOrder,
-            customerEmail: fullOrder.customer_email,
-          }),
-        }).catch(err => console.warn('[Verify] Email trigger failed:', err));
+      if (fullOrder && fullOrder.customer_email) {
+        const parsedItems = typeof fullOrder.items === 'string'
+          ? (() => { try { return JSON.parse(fullOrder.items); } catch { return []; } })()
+          : (fullOrder.items || []);
+        const parsedAddr = typeof fullOrder.shipping_address === 'string'
+          ? (() => { try { return JSON.parse(fullOrder.shipping_address); } catch { return {}; } })()
+          : (fullOrder.shipping_address || {});
+
+        await sendOrderConfirmationEmail({
+          orderNumber: fullOrder.order_number,
+          total: Number(fullOrder.total_amount ?? fullOrder.total ?? 0),
+          subtotal: Number(fullOrder.subtotal ?? fullOrder.total_amount ?? 0),
+          shippingFee: Number(fullOrder.shipping_fee ?? 0),
+          discountAmount: Number(fullOrder.discount_amount ?? 0),
+          items: Array.isArray(parsedItems) ? parsedItems : [],
+          shippingAddress: parsedAddr,
+          paymentId: razorpay_payment_id,
+          createdAt: fullOrder.created_at,
+        } as any, fullOrder.customer_email);
       }
     } catch (emailErr) {
       console.warn('[Verify] Email error (non-fatal):', emailErr);

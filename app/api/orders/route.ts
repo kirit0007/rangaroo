@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
     let query = supabase.from('orders').select('*');
 
     if (user.email_confirmed_at && user.email) {
-      query = query.or(`user_id.eq.${user.id},and(customer_email.eq.${user.email},user_id.is.null)`);
+      query = query.eq('user_id', user.id);
     } else {
       query = query.eq('user_id', user.id);
     }

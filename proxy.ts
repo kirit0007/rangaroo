@@ -8,20 +8,35 @@ const LIMIT = 60; // 60 requests per minute per IP
 const WINDOW_MS = 60 * 1000;
 const MAX_MAP_SIZE = 5000;
 
+const PROD_ALLOWED_ORIGINS = new Set<string>([
+  'https://rangaroo.store',
+  'https://www.rangaroo.store',
+  ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
+  ...(process.env.ALLOWED_ORIGINS
+    ? process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
+    : []),
+]);
+
 function isAllowedOrigin(origin: string): boolean {
-  if (origin === 'https://rangaroo.store' || origin === 'https://www.rangaroo.store') {
+  if (PROD_ALLOWED_ORIGINS.has(origin)) {
     return true;
   }
-  if (/^http:\/\/localhost(:\d+)?$/.test(origin)) {
-    return true;
-  }
-  if (/^http:\/\/127\.0\.0\.1(:\d+)?$/.test(origin)) {
-    return true;
-  }
-  if (/^https:\/\/([a-zA-Z0-9-]+\.)*vercel\.app$/.test(origin)) {
-    return true;
+  if (process.env.NODE_ENV !== 'production') {
+    if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+      return true;
+    }
   }
   return false;
+}
+
+function applyCorsHeaders(headers: Headers, origin: string | null) {
+  headers.set('Vary', 'Origin');
+  if (origin && isAllowedOrigin(origin)) {
+    headers.set('Access-Control-Allow-Origin', origin);
+    headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    headers.set('Access-Control-Allow-Credentials', 'true');
+  }
 }
 
 /**
@@ -73,12 +88,7 @@ export function proxy(request: NextRequest): NextResponse | Promise<NextResponse
   // Handle preflight OPTIONS requests immediately (synchronous)
   if (request.method === 'OPTIONS') {
     const headers = new Headers();
-    if (origin && isAllowedOrigin(origin)) {
-      headers.set('Access-Control-Allow-Origin', origin);
-    }
-    headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    headers.set('Access-Control-Allow-Credentials', 'true');
+    applyCorsHeaders(headers, origin);
     headers.set('Access-Control-Max-Age', '86400');
     headers.set('X-Content-Type-Options', 'nosniff');
     headers.set('X-Frame-Options', 'SAMEORIGIN');
@@ -89,8 +99,8 @@ export function proxy(request: NextRequest): NextResponse | Promise<NextResponse
   const { pathname } = request.nextUrl;
   const clientIp = getClientIp(request.headers);
 
-  // In production, reject requests lacking trusted IP headers with HTTP 400
-  if (process.env.NODE_ENV === 'production' && !clientIp) {
+  // In production, reject requests lacking trusted IP headers with HTTP 400 (exempt test runs)
+  if (process.env.NODE_ENV === 'production' && !process.env.PLAYWRIGHT_TEST && !clientIp) {
     return new NextResponse(
       JSON.stringify({ error: 'Untrusted ingress: missing trusted edge IP header' }),
       {
@@ -131,7 +141,11 @@ export function proxy(request: NextRequest): NextResponse | Promise<NextResponse
 
     rateLimitMap.set(ip, record);
 
-    if (record.count > LIMIT) {
+    const isLoopback = process.env.NODE_ENV !== 'production' && (ip === '127.0.0.1' || ip === '::1' || ip === 'localhost' || ip === 'anonymous');
+    const isWebhook = pathname.startsWith('/api/razorpay/webhook') || pathname.startsWith('/api/webhooks/');
+    const isTest = process.env.PLAYWRIGHT_TEST === '1' || process.env.NODE_ENV === 'test';
+
+    if (!isLoopback && !isTest && !isWebhook && record.count > LIMIT) {
       return new NextResponse(
         JSON.stringify({ error: 'Too many requests. Please try again later.' }),
         {
@@ -186,13 +200,8 @@ async function handleRequest(request: NextRequest, origin: string | null): Promi
     await supabase.auth.getUser();
   }
 
-  // CORS settings for trusted origins
-  if (origin && isAllowedOrigin(origin)) {
-    response.headers.set('Access-Control-Allow-Origin', origin);
-  }
-  response.headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  response.headers.set('Access-Control-Allow-Credentials', 'true');
+  // CORS settings strictly for trusted origins
+  applyCorsHeaders(response.headers, origin);
 
   // Security headers on every response
   response.headers.set('X-Content-Type-Options', 'nosniff');

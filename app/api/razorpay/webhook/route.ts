@@ -210,7 +210,7 @@ export async function POST(request: NextRequest) {
         const { data: order } = await supabase
           .from('orders')
           .select('id, order_number, total_amount, payment_status, order_status, razorpay_order_id')
-          .or(`razorpay_order_id.eq.${razorpayOrderId},id.eq.${razorpayOrderId},order_number.eq.${razorpayOrderId}`)
+          .eq('razorpay_order_id', razorpayOrderId)
           .single();
 
         if (order) {
@@ -288,7 +288,7 @@ export async function POST(request: NextRequest) {
         const { data: order } = await supabase
           .from('orders')
           .select('id, order_number, payment_status, order_status')
-          .or(`razorpay_order_id.eq.${razorpayOrderId},id.eq.${razorpayOrderId},order_number.eq.${razorpayOrderId}`)
+          .eq('razorpay_order_id', razorpayOrderId)
           .single();
 
         if (order) {
@@ -358,7 +358,7 @@ export async function POST(request: NextRequest) {
         const { data: order } = await supabase
           .from('orders')
           .select('id, order_status')
-          .or(`razorpay_order_id.eq.${razorpayOrderId},id.eq.${razorpayOrderId}`)
+          .eq('razorpay_order_id', razorpayOrderId)
           .single();
 
         if (order && order.order_status !== 'CANCELLED' && order.order_status !== 'SHIPPED' && order.order_status !== 'DELIVERED') {

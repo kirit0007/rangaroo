@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
-import { isUserAdmin } from '@/lib/auth/serverAuth';
+import { requireAdminPermission } from '@/lib/admin/adminAuth';
 import { Coupon } from '@/types';
 import { revalidatePath } from 'next/cache';
 
@@ -110,10 +110,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const isAdmin = await isUserAdmin(request);
-    if (!isAdmin) {
-      return NextResponse.json({ error: 'Unauthorized: Admin privileges required' }, { status: 403 });
-    }
+    const auth = await requireAdminPermission(request, 'coupons.manage');
+    if (auth.errorResponse) return auth.errorResponse;
 
     const body = await request.json();
     const coupon: Coupon = body.coupon || body;
@@ -156,10 +154,8 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    const isAdmin = await isUserAdmin(request);
-    if (!isAdmin) {
-      return NextResponse.json({ error: 'Unauthorized: Admin privileges required' }, { status: 403 });
-    }
+    const auth = await requireAdminPermission(request, 'coupons.manage');
+    if (auth.errorResponse) return auth.errorResponse;
 
     const { searchParams } = new URL(request.url);
     const code = searchParams.get('code');

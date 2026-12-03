@@ -1,14 +1,30 @@
 import type { NextConfig } from "next";
 
+const isDev = process.env.NODE_ENV !== 'production';
+
 const securityHeaders = [
   { key: 'X-DNS-Prefetch-Control', value: 'on' },
   { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-  { key: 'X-XSS-Protection', value: '1; mode=block' },
-  { 
-    key: 'Content-Security-Policy', 
-    value: "default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline' https://checkout.razorpay.com https://api.razorpay.com https://*.razorpay.com https://api.postalpincode.in; frame-src 'self' https://checkout.razorpay.com https://api.razorpay.com https://*.razorpay.com; child-src 'self' https://checkout.razorpay.com https://*.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*; connect-src 'self' https://*.supabase.co https://api.postalpincode.in https://lumberjack.razorpay.com https://api.razorpay.com https://*.razorpay.com;" 
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+  {
+    key: 'Content-Security-Policy',
+    value: [
+      "default-src 'self'",
+      `script-src 'self' ${isDev ? "'unsafe-eval'" : ''} 'unsafe-inline' https://checkout.razorpay.com https://api.razorpay.com https://*.razorpay.com`.replace(/\s+/g, ' '),
+      "frame-src 'self' https://checkout.razorpay.com https://api.razorpay.com https://*.razorpay.com",
+      "child-src 'self' https://checkout.razorpay.com https://*.razorpay.com",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com",
+      "img-src 'self' data: blob: https://*.supabase.co https://images.unsplash.com",
+      "connect-src 'self' https://*.supabase.co https://api.postalpincode.in https://lumberjack.razorpay.com https://api.razorpay.com https://*.razorpay.com",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "frame-ancestors 'self'",
+      "form-action 'self'",
+      "upgrade-insecure-requests",
+    ].join('; '),
   },
 ];
 

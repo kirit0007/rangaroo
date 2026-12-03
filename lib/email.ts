@@ -1,14 +1,7 @@
+import { escapeHtml, sanitizeEmailHeader } from '@/lib/security/validators';
 import { Order } from '@/types';
 
-export function escapeHtml(str: string): string {
-  if (!str) return '';
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
+export { escapeHtml };
 
 export async function sendOrderConfirmationEmail(order: Order, customerEmailOverride?: string) {
   try {

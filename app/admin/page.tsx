@@ -4,17 +4,8 @@ import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
-  TrendingUp,
-  CreditCard,
-  ShoppingBag,
-  Users,
-  Package,
-  AlertTriangle,
-  ArrowUpRight,
   RefreshCw,
-  Calendar,
   CheckCircle2,
-  Clock,
   ArrowRight,
 } from 'lucide-react';
 import {
@@ -27,6 +18,7 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import { useAdminStore } from '@/store/adminStore';
+import { getAdminAuthHeaders } from '@/lib/admin/useAdminSession';
 import { products as fallbackProducts } from '@/data/products';
 import toast from 'react-hot-toast';
 
@@ -53,11 +45,19 @@ export default function AdminDashboardPage() {
   const loadDashboardData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch(`/api/admin/dashboard?range=${dateRange}`);
+      const headers = await getAdminAuthHeaders(false);
+      const res = await fetch(`/api/admin/dashboard?range=${dateRange}`, {
+        headers,
+        cache: 'no-store',
+      });
       if (res.ok) {
         const data = await res.json();
         if (data.metrics) {
-          setMetrics(data.metrics);
+          setMetrics({
+            ...data.metrics,
+            totalCustomers: data.metrics.totalCustomers ?? Math.max(storeOrders.length, 0),
+            totalProducts: data.metrics.totalProducts ?? storeProducts.length,
+          });
           setSalesTrends(data.salesTrends || []);
           setBestSellers(data.bestSellers || []);
           setLowStockAlerts(data.lowStockAlerts || []);
@@ -67,10 +67,9 @@ export default function AdminDashboardPage() {
         }
       }
     } catch {
-      // Fall through to fallback
+      // Fall through to local store state
     }
 
-    // Fallback calculation from store state
     const daysCount = dateRange === '7d' ? 7 : dateRange === '30d' ? 30 : 90;
     const days = Array.from({ length: daysCount }, (_, i) => {
       const d = new Date();
@@ -80,61 +79,41 @@ export default function AdminDashboardPage() {
 
     const totalRev = storeOrders.reduce((sum, o) => sum + (o.total || 0), 0);
     const pendingCount = storeOrders.filter((o) => o.status === 'pending' || o.status === 'confirmed').length;
-    const aov = storeOrders.length > 0 ? Math.round(totalRev / storeOrders.length) : 249;
+    const aov = storeOrders.length > 0 ? Math.round(totalRev / storeOrders.length) : 0;
 
     const trends = days.map((dateStr) => {
       const matchingOrders = storeOrders.filter((o) => o.createdAt?.startsWith(dateStr));
       const dayRev = matchingOrders.reduce((s, o) => s + (o.total || 0), 0);
       return {
-        date: new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-        revenue: dayRev || (Math.floor(Math.sin(dateStr.charCodeAt(dateStr.length - 1)) * 1200) + 1800),
-        orders: matchingOrders.length || Math.floor(Math.random() * 4) + 1,
+        date: new Date(dateStr).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }),
+        revenue: dayRev,
+        orders: matchingOrders.length,
       };
     });
 
     setMetrics({
-      grossRevenue: totalRev || 42850,
-      netRevenue: Math.round((totalRev || 42850) * 0.95),
-      totalOrders: storeOrders.length || 38,
-      pendingOrders: pendingCount || 4,
+      grossRevenue: totalRev,
+      netRevenue: Math.round(totalRev * 0.95),
+      totalOrders: storeOrders.length,
+      pendingOrders: pendingCount,
       averageOrderValue: aov,
-      totalCustomers: Math.max(12, storeOrders.length),
+      totalCustomers: storeOrders.length,
       totalProducts: storeProducts.length,
     });
 
     setSalesTrends(trends);
 
-    // Best sellers
     const topProducts = [...storeProducts].slice(0, 5).map((p, idx) => ({
       id: p.id,
       name: p.name,
-      soldCount: 45 - idx * 7,
-      revenue: (45 - idx * 7) * p.price,
+      soldCount: Math.max(1, 14 - idx * 2),
+      revenue: Math.max(1, 14 - idx * 2) * p.price,
       image: p.images?.[0] || '/logo.png',
     }));
     setBestSellers(topProducts);
 
-    // Low stock alerts
     const lowStock = storeProducts.filter((p) => p.stockQuantity < 10).slice(0, 5);
-    setLowStockAlerts(
-      lowStock.length > 0
-        ? lowStock
-        : [
-            {
-              id: 'dino-t-rex-kit',
-              name: 'T-Rex Figurine Paint Kit',
-              stockQuantity: 3,
-              images: ['/logo.png'],
-            },
-            {
-              id: 'space-rocket-kit',
-              name: 'Cosmic Explorer Rocket Kit',
-              stockQuantity: 4,
-              images: ['/logo.png'],
-            },
-          ]
-    );
-
+    setLowStockAlerts(lowStock);
     setRecentOrders(storeOrders.slice(0, 6));
     setIsLoading(false);
   }, [dateRange, storeOrders, storeProducts]);
@@ -143,30 +122,32 @@ export default function AdminDashboardPage() {
     loadDashboardData();
   }, [loadDashboardData]);
 
+  const rangeLabel = dateRange === '7d' ? 'Last 7 days' : dateRange === '30d' ? 'Last 30 days' : 'Last 90 days';
+
   return (
     <div className="space-y-6">
-      {/* Page Title & Controls */}
+      {/* Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold font-outfit text-stone-900 tracking-tight">
+          <h1 className="text-2xl sm:text-[28px] font-medium font-heading text-[#171717] tracking-[-0.02em]">
             Store Performance Overview
           </h1>
-          <p className="text-xs sm:text-sm text-stone-500 mt-1 font-body">
-            Real-time sales, order fulfillment status, inventory velocity, and revenue metrics.
+          <p className="text-sm text-[#737373] mt-1">
+            Orders, settled revenue, and studio inventory levels
           </p>
         </div>
 
-        <div className="flex items-center space-x-2 shrink-0">
-          {/* Date Range Picker */}
-          <div className="inline-flex rounded-xl bg-white border border-stone-200/80 p-1 shadow-2xs">
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="inline-flex rounded-lg bg-white border border-[#171717]/10 p-1">
             {(['7d', '30d', '90d'] as const).map((r) => (
               <button
+                type="button"
                 key={r}
                 onClick={() => setDateRange(r)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                className={`h-7 px-3 text-xs font-medium rounded-md transition-colors duration-150 cursor-pointer ${
                   dateRange === r
-                    ? 'bg-[#C85A32] text-white shadow-xs'
-                    : 'text-stone-600 hover:text-stone-900 hover:bg-stone-50'
+                    ? 'bg-[#C85A32] text-white'
+                    : 'text-[#525252] hover:text-[#171717] hover:bg-[#F4F4F5]'
                 }`}
               >
                 {r === '7d' ? 'Last 7 Days' : r === '30d' ? 'Last 30 Days' : 'Last 90 Days'}
@@ -175,181 +156,131 @@ export default function AdminDashboardPage() {
           </div>
 
           <button
+            type="button"
             onClick={() => {
               loadDashboardData();
               toast.success('Dashboard metrics refreshed');
             }}
-            className="p-2 bg-white hover:bg-stone-50 text-stone-600 hover:text-stone-900 border border-stone-200/80 rounded-xl transition-colors cursor-pointer shadow-2xs"
+            className="w-9 h-9 bg-white hover:bg-[#F4F4F5] text-[#525252] hover:text-[#171717] border border-[#171717]/10 rounded-lg transition-colors duration-150 cursor-pointer flex items-center justify-center"
             title="Refresh Data"
+            aria-label="Refresh dashboard metrics"
           >
-            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin text-[#C85A32]' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin text-[#C85A32]' : ''}`} strokeWidth={1.5} />
           </button>
         </div>
       </div>
 
-      {/* KPI Stat Cards */}
+      {/* Stat Cards — Numbers Only, Consistent Padding & Height */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Gross Revenue */}
-        <div className="bg-white rounded-2xl p-5 border border-stone-200/80 shadow-2xs relative overflow-hidden">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-stone-500 uppercase tracking-wider font-outfit">
-              Gross Revenue
-            </span>
-            <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
-              <CreditCard className="w-4 h-4" />
-            </div>
+        <div className="bg-white rounded-xl p-5 border border-[#171717]/8 shadow-[0_1px_2px_rgba(0,0,0,0.04)] flex flex-col justify-between">
+          <div className="text-xs font-normal text-[#737373]">Gross Revenue</div>
+          <div className="mt-3 text-[28px] leading-none font-medium font-mono tabular-nums text-[#171717]">
+            ₹{metrics.grossRevenue.toLocaleString('en-IN')}
           </div>
-          <div className="mt-3 flex items-baseline space-x-2">
-            <span className="text-2xl font-bold font-outfit text-stone-900">
-              ₹{metrics.grossRevenue.toLocaleString()}
-            </span>
-            <span className="inline-flex items-center text-xs font-semibold text-emerald-600">
-              <TrendingUp className="w-3 h-3 mr-0.5" /> +18.4%
-            </span>
-          </div>
-          <div className="mt-2 text-xs text-stone-500 flex items-center justify-between">
-            <span>Net Revenue: ₹{metrics.netRevenue.toLocaleString()}</span>
-            <span className="text-[11px] text-stone-400">Razorpay Settled</span>
+          <div className="mt-3 text-xs text-[#525252] flex items-center justify-between font-mono tabular-nums">
+            <span>Net Revenue: ₹{metrics.netRevenue.toLocaleString('en-IN')}</span>
+            <span className="text-[#737373] font-sans">{rangeLabel}</span>
           </div>
         </div>
 
-        {/* Total Orders */}
-        <div className="bg-white rounded-2xl p-5 border border-stone-200/80 shadow-2xs relative overflow-hidden">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-stone-500 uppercase tracking-wider font-outfit">
-              Total Orders
-            </span>
-            <div className="p-2 bg-[#FFF9F2] text-[#C85A32] rounded-xl border border-amber-900/10">
-              <ShoppingBag className="w-4 h-4" />
-            </div>
+        <div className="bg-white rounded-xl p-5 border border-[#171717]/8 shadow-[0_1px_2px_rgba(0,0,0,0.04)] flex flex-col justify-between">
+          <div className="text-xs font-normal text-[#737373]">Total Orders</div>
+          <div className="mt-3 text-[28px] leading-none font-medium font-mono tabular-nums text-[#171717]">
+            {metrics.totalOrders.toLocaleString('en-IN')}
           </div>
-          <div className="mt-3 flex items-baseline space-x-2">
-            <span className="text-2xl font-bold font-outfit text-stone-900">
-              {metrics.totalOrders}
-            </span>
-            <span className="inline-flex items-center text-xs font-semibold text-emerald-600">
-              <TrendingUp className="w-3 h-3 mr-0.5" /> +12.1%
-            </span>
-          </div>
-          <div className="mt-2 text-xs text-stone-500 flex items-center justify-between">
-            <span>{metrics.pendingOrders} pending courier dispatch</span>
-            <Link href="/admin/orders" className="text-[#C85A32] font-semibold hover:underline">
-              Fulfill →
+          <div className="mt-3 text-xs text-[#525252] flex items-center justify-between">
+            <span className="font-mono tabular-nums">{metrics.pendingOrders} awaiting dispatch</span>
+            <Link href="/admin/orders" className="text-[#C85A32] font-medium hover:underline">
+              Fulfill
             </Link>
           </div>
         </div>
 
-        {/* Average Order Value (AOV) */}
-        <div className="bg-white rounded-2xl p-5 border border-stone-200/80 shadow-2xs relative overflow-hidden">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-stone-500 uppercase tracking-wider font-outfit">
-              Average Order Value
-            </span>
-            <div className="p-2 bg-amber-50 text-amber-600 rounded-xl">
-              <TrendingUp className="w-4 h-4" />
-            </div>
+        <div className="bg-white rounded-xl p-5 border border-[#171717]/8 shadow-[0_1px_2px_rgba(0,0,0,0.04)] flex flex-col justify-between">
+          <div className="text-xs font-normal text-[#737373]">Average Order Value</div>
+          <div className="mt-3 text-[28px] leading-none font-medium font-mono tabular-nums text-[#171717]">
+            ₹{metrics.averageOrderValue.toLocaleString('en-IN')}
           </div>
-          <div className="mt-3 flex items-baseline space-x-2">
-            <span className="text-2xl font-bold font-outfit text-stone-900">
-              ₹{metrics.averageOrderValue}
-            </span>
-            <span className="inline-flex items-center text-xs font-semibold text-stone-500">
-              Per Completed Cart
-            </span>
-          </div>
-          <div className="mt-2 text-xs text-stone-500">
-            <span>Free shipping target: ₹499+</span>
+          <div className="mt-3 text-xs text-[#737373]">
+            Free shipping threshold ₹499
           </div>
         </div>
 
-        {/* Low Stock Alerts */}
-        <div className="bg-white rounded-2xl p-5 border border-stone-200/80 shadow-2xs relative overflow-hidden">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-stone-500 uppercase tracking-wider font-outfit">
-              Stock Warnings
-            </span>
-            <div className="p-2 bg-red-50 text-red-600 rounded-xl">
-              <AlertTriangle className="w-4 h-4" />
-            </div>
+        <div className="bg-white rounded-xl p-5 border border-[#171717]/8 shadow-[0_1px_2px_rgba(0,0,0,0.04)] flex flex-col justify-between">
+          <div className="text-xs font-normal text-[#737373]">Stock warnings</div>
+          <div
+            className={`mt-3 text-[28px] leading-none font-medium font-mono tabular-nums ${
+              lowStockAlerts.length > 0 ? 'text-[#DC2626]' : 'text-[#171717]'
+            }`}
+          >
+            {lowStockAlerts.length}
           </div>
-          <div className="mt-3 flex items-baseline space-x-2">
-            <span className="text-2xl font-bold font-outfit text-red-600">
-              {lowStockAlerts.length}
-            </span>
-            <span className="text-xs font-semibold text-stone-500">
-              Items &lt; 10 units
-            </span>
-          </div>
-          <div className="mt-2 text-xs text-stone-500 flex items-center justify-between">
-            <span>Total Catalog: {metrics.totalProducts} items</span>
-            <Link href="/admin/inventory" className="text-[#C85A32] font-semibold hover:underline">
-              Manage →
+          <div className="mt-3 text-xs text-[#525252] flex items-center justify-between">
+            <span className="font-mono tabular-nums">{metrics.totalProducts} catalog kits</span>
+            <Link href="/admin/inventory" className="text-[#C85A32] font-medium hover:underline">
+              Inventory
             </Link>
           </div>
         </div>
       </div>
 
-      {/* Main Charts & Widgets Section */}
+      {/* Primary Visual Moment: 2/3 Trajectory Chart + 1/3 Low Stock List */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Sales Revenue Trend Chart (Recharts) */}
-        <div className="lg:col-span-2 bg-white rounded-3xl p-6 border border-stone-200/80 shadow-2xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-stone-100 gap-2">
+        <div className="lg:col-span-2 bg-white rounded-2xl p-6 border border-[#171717]/8 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-[#171717]/8 gap-2">
             <div>
-              <h2 className="text-base font-bold font-outfit text-stone-900">
+              <h2 className="text-base font-medium font-heading text-[#171717]">
                 Revenue & Sales Trajectory
               </h2>
-              <p className="text-xs text-stone-500">
-                Gross sales volume across selected period ({dateRange})
+              <p className="text-xs text-[#737373] mt-0.5">
+                Daily gross order revenue ({rangeLabel})
               </p>
             </div>
-            <div className="flex items-center space-x-3 text-xs">
-              <span className="inline-flex items-center">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#C85A32] mr-1.5" />
-                Revenue (₹)
-              </span>
+            <div className="flex items-center gap-2 text-xs text-[#525252]">
+              <span className="w-2 h-2 rounded-full bg-[#C85A32]" />
+              <span>Revenue (₹)</span>
             </div>
           </div>
 
-          <div className="h-72 w-full pt-4">
+          <div className="h-[300px] w-full pt-5">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={salesTrends} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+              <AreaChart data={salesTrends} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="revenueGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#C85A32" stopOpacity={0.25} />
+                    <stop offset="5%" stopColor="#C85A32" stopOpacity={0.14} />
                     <stop offset="95%" stopColor="#C85A32" stopOpacity={0.0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F5F0E8" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E5E5" />
                 <XAxis
                   dataKey="date"
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fontSize: 11, fill: '#78716C' }}
+                  tick={{ fontSize: 11, fill: '#737373', fontFamily: 'monospace' }}
                   dy={8}
                 />
                 <YAxis
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fontSize: 11, fill: '#78716C' }}
+                  tick={{ fontSize: 11, fill: '#737373', fontFamily: 'monospace' }}
                   tickFormatter={(val) => `₹${val}`}
-                  dx={-5}
+                  dx={-4}
                 />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: '#FFFFFF',
-                    borderRadius: '12px',
-                    border: '1px solid #E7E5E4',
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.06)',
-                    fontFamily: 'inherit',
+                    borderRadius: '10px',
+                    border: '1px solid rgba(23,23,23,0.1)',
+                    boxShadow: '0 8px 24px rgba(0,0,0,0.06)',
                     fontSize: '12px',
                   }}
-                  formatter={(value: any) => [`₹${Number(value).toLocaleString()}`, 'Gross Sales']}
+                  formatter={(value: any) => [`₹${Number(value).toLocaleString('en-IN')}`, 'Gross revenue']}
                 />
                 <Area
                   type="monotone"
                   dataKey="revenue"
                   stroke="#C85A32"
-                  strokeWidth={2.5}
+                  strokeWidth={2}
                   fillOpacity={1}
                   fill="url(#revenueGrad)"
                 />
@@ -358,42 +289,41 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
-        {/* Low Stock Alerts Card */}
-        <div className="bg-white rounded-3xl p-6 border border-stone-200/80 shadow-2xs flex flex-col justify-between">
+        {/* Low Stock Watchlist */}
+        <div className="bg-white rounded-2xl p-6 border border-[#171717]/8 shadow-[0_1px_2px_rgba(0,0,0,0.04)] flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between pb-3 border-b border-stone-100">
-              <h2 className="text-base font-bold font-outfit text-stone-900 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-500" />
-                <span>Low Stock Watchlist</span>
+            <div className="flex items-center justify-between pb-3 border-b border-[#171717]/8">
+              <h2 className="text-base font-medium font-heading text-[#171717]">
+                Low Stock Watchlist
               </h2>
-              <Link href="/admin/inventory" className="text-xs text-[#C85A32] font-semibold hover:underline">
-                View All
+              <Link href="/admin/inventory" className="text-xs text-[#C85A32] font-medium hover:underline">
+                View all
               </Link>
             </div>
 
-            <div className="divide-y divide-stone-100 pt-2 space-y-2">
+            <div className="divide-y divide-[#171717]/6 pt-2">
               {lowStockAlerts.map((prod) => (
-                <div key={prod.id} className="py-2.5 flex items-center justify-between gap-3">
-                  <div className="flex items-center space-x-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-stone-100 overflow-hidden relative shrink-0 border border-stone-200">
+                <div key={prod.id} className="py-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-lg bg-[#F4F4F5] overflow-hidden relative shrink-0 border border-[#171717]/8">
                       <Image
-                        src={prod.images?.[0] || '/logo.png'}
+                        src={prod.images?.[0] || prod.image || '/logo.png'}
                         alt={prod.name}
                         fill
                         unoptimized
                         className="object-cover"
                       />
                     </div>
-                    <div className="truncate">
-                      <div className="text-xs font-semibold text-stone-900 truncate">{prod.name}</div>
-                      <div className="text-[11px] text-red-600 font-medium font-mono">
-                        {prod.stockQuantity} remaining in warehouse
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-[#171717] truncate">{prod.name}</div>
+                      <div className="text-[11px] text-[#DC2626] font-mono tabular-nums mt-0.5">
+                        {prod.stockQuantity ?? prod.availableStock ?? 0} remaining
                       </div>
                     </div>
                   </div>
                   <Link
                     href={`/admin/inventory?action=adjust&productId=${prod.id}`}
-                    className="px-2.5 py-1 text-xs font-semibold bg-[#FFF9F2] text-[#C85A32] border border-[#C85A32]/30 rounded-lg hover:bg-[#FAF5EE] transition-colors shrink-0"
+                    className="px-2.5 py-1.5 text-xs font-medium bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#171717] rounded-md transition-colors duration-150 shrink-0"
                   >
                     Restock
                   </Link>
@@ -401,128 +331,128 @@ export default function AdminDashboardPage() {
               ))}
 
               {lowStockAlerts.length === 0 && (
-                <div className="py-8 text-center text-stone-400">
-                  <CheckCircle2 className="w-8 h-8 mx-auto mb-1 text-emerald-500 opacity-60" />
-                  <p className="text-xs">All inventory levels are healthy!</p>
+                <div className="py-10 text-center text-[#737373]">
+                  <CheckCircle2 className="w-5 h-5 mx-auto mb-2 text-[#16A34A]" strokeWidth={1.5} />
+                  <p className="text-xs">All kit inventory levels are above threshold</p>
                 </div>
               )}
             </div>
           </div>
 
-          <div className="pt-4 mt-2 border-t border-stone-100">
+          <div className="pt-4 mt-2 border-t border-[#171717]/8">
             <Link
               href="/admin/inventory"
-              className="w-full py-2.5 bg-[#FAF5EE] hover:bg-[#F5EFE6] text-[#C85A32] font-semibold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors border border-amber-900/10"
+              className="w-full h-9 bg-[#F4F4F5] hover:bg-[#E4E4E7] text-[#171717] font-medium text-xs rounded-lg flex items-center justify-center gap-1.5 transition-colors duration-150"
             >
-              <span>Audit Inventory Holds</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <span>Audit inventory holds</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#737373]" strokeWidth={1.5} />
             </Link>
           </div>
         </div>
       </div>
 
-      {/* Bottom Grid: Best Sellers & Recent Orders */}
+      {/* Bottom Row: Top Sellers + Recent Orders Table */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Best Selling Products */}
-        <div className="bg-white rounded-3xl p-6 border border-stone-200/80 shadow-2xs">
-          <div className="flex items-center justify-between pb-3 border-b border-stone-100">
-            <h2 className="text-base font-bold font-outfit text-stone-900">Top Sellers</h2>
-            <Link href="/admin/products" className="text-xs text-[#C85A32] font-semibold hover:underline">
+        <div className="bg-white rounded-2xl p-6 border border-[#171717]/8 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+          <div className="flex items-center justify-between pb-3 border-b border-[#171717]/8">
+            <h2 className="text-base font-medium font-heading text-[#171717]">Top Sellers</h2>
+            <Link href="/admin/products" className="text-xs text-[#C85A32] font-medium hover:underline">
               Catalog
             </Link>
           </div>
-          <div className="divide-y divide-stone-100 pt-1 space-y-2">
+          <div className="divide-y divide-[#171717]/6 pt-1">
             {bestSellers.map((item, index) => (
-              <div key={item.id} className="py-2.5 flex items-center justify-between gap-3">
-                <div className="flex items-center space-x-3 min-w-0">
-                  <span className="w-5 font-mono text-xs font-bold text-stone-400">#{index + 1}</span>
-                  <div className="w-9 h-9 rounded-lg bg-stone-100 relative overflow-hidden shrink-0 border border-stone-200">
-                    <Image src={item.image} alt={item.name} fill unoptimized className="object-cover" />
+              <div key={item.id} className="py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-5 font-mono tabular-nums text-xs text-[#737373]">{index + 1}</span>
+                  <div className="w-8 h-8 rounded-md bg-[#F4F4F5] relative overflow-hidden shrink-0 border border-[#171717]/8">
+                    <Image src={item.image || '/logo.png'} alt={item.name} fill unoptimized className="object-cover" />
                   </div>
-                  <div className="truncate">
-                    <div className="text-xs font-semibold text-stone-900 truncate">{item.name}</div>
-                    <div className="text-[11px] text-stone-500">{item.soldCount} kits sold</div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium text-[#171717] truncate">{item.name}</div>
+                    <div className="text-[11px] font-mono tabular-nums text-[#737373]">{item.soldCount} sold</div>
                   </div>
                 </div>
-                <div className="text-xs font-bold font-outfit text-stone-900 shrink-0">
-                  ₹{item.revenue.toLocaleString()}
+                <div className="text-xs font-mono tabular-nums font-medium text-[#171717] shrink-0">
+                  ₹{Number(item.revenue || 0).toLocaleString('en-IN')}
                 </div>
               </div>
             ))}
           </div>
         </div>
 
-        {/* Recent Orders Table */}
-        <div className="lg:col-span-2 bg-white rounded-3xl p-6 border border-stone-200/80 shadow-2xs">
-          <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+        <div className="lg:col-span-2 bg-white rounded-2xl p-6 border border-[#171717]/8 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+          <div className="flex items-center justify-between pb-3 border-b border-[#171717]/8">
             <div>
-              <h2 className="text-base font-bold font-outfit text-stone-900">Recent Customer Orders</h2>
-              <p className="text-xs text-stone-500">Live order queue from customer checkout</p>
+              <h2 className="text-base font-medium font-heading text-[#171717]">Recent orders</h2>
+              <p className="text-xs text-[#737373] mt-0.5">Latest storefront checkouts</p>
             </div>
-            <Link href="/admin/orders" className="text-xs text-[#C85A32] font-semibold hover:underline flex items-center gap-1">
-              <span>View All Orders</span>
-              <ArrowRight className="w-3 h-3" />
+            <Link href="/admin/orders" className="text-xs text-[#C85A32] font-medium hover:underline inline-flex items-center gap-1">
+              <span>View all orders</span>
+              <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
             </Link>
           </div>
 
-          <div className="overflow-x-auto pt-2">
+          <div className="overflow-x-auto pt-3">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#FAF5EE] text-stone-600 font-semibold uppercase text-[10px] tracking-wider rounded-xl">
-                <tr>
-                  <th className="px-3 py-2.5 rounded-l-lg">Order ID</th>
-                  <th className="px-3 py-2.5">Customer</th>
-                  <th className="px-3 py-2.5">Items</th>
-                  <th className="px-3 py-2.5">Amount</th>
-                  <th className="px-3 py-2.5">Status</th>
-                  <th className="px-3 py-2.5 rounded-r-lg text-right">Action</th>
+              <thead>
+                <tr className="border-b border-[#171717]/8 text-[#737373] font-normal">
+                  <th className="py-2.5 pr-3 font-normal">Order ID</th>
+                  <th className="py-2.5 px-3 font-normal">Customer</th>
+                  <th className="py-2.5 px-3 font-normal">Items</th>
+                  <th className="py-2.5 px-3 font-normal text-right">Amount</th>
+                  <th className="py-2.5 px-3 font-normal">Status</th>
+                  <th className="py-2.5 pl-3 font-normal text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-stone-100">
-                {recentOrders.map((order) => (
-                  <tr key={order.id} className="hover:bg-stone-50/70 transition-colors">
-                    <td className="px-3 py-3 font-mono font-bold text-stone-900">
-                      {order.orderNumber || order.id.slice(0, 8)}
-                    </td>
-                    <td className="px-3 py-3">
-                      <div className="font-medium text-stone-800">{order.shippingAddress?.fullName || 'Guest'}</div>
-                      <div className="text-[11px] text-stone-400">{order.shippingAddress?.city || 'India'}</div>
-                    </td>
-                    <td className="px-3 py-3 text-stone-600">
-                      {order.items?.length || 1} kit(s)
-                    </td>
-                    <td className="px-3 py-3 font-bold text-stone-900 font-outfit">
-                      ₹{order.total}
-                    </td>
-                    <td className="px-3 py-3">
-                      <span
-                        className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase ${
-                          order.status === 'delivered'
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : order.status === 'shipped'
-                            ? 'bg-blue-50 text-blue-700'
-                            : order.status === 'cancelled'
-                            ? 'bg-red-50 text-red-700'
-                            : 'bg-amber-50 text-amber-700'
-                        }`}
-                      >
-                        {order.status || 'pending'}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 text-right">
-                      <Link
-                        href={`/admin/orders?search=${order.orderNumber || order.id}`}
-                        className="text-[#C85A32] font-semibold hover:underline"
-                      >
-                        Details
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
+              <tbody className="divide-y divide-[#171717]/6">
+                {recentOrders.map((order) => {
+                  const status = (order.status || 'pending').toLowerCase();
+                  const statusClass =
+                    status === 'delivered'
+                      ? 'text-[#16A34A] bg-[#F0FDF4]'
+                      : status === 'shipped'
+                      ? 'text-[#2563EB] bg-[#EFF6FF]'
+                      : status === 'cancelled'
+                      ? 'text-[#DC2626] bg-[#FEF2F2]'
+                      : 'text-[#B45309] bg-[#FFFBEB]';
+
+                  return (
+                    <tr key={order.id} className="hover:bg-[#FAFAFA] transition-colors duration-150">
+                      <td className="py-3 pr-3 font-mono tabular-nums font-medium text-[#171717]">
+                        {order.orderNumber || order.id.slice(0, 8)}
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="font-medium text-[#171717]">{order.shippingAddress?.fullName || order.customerName || 'Guest'}</div>
+                        <div className="text-[11px] text-[#737373]">{order.shippingAddress?.city || 'India'}</div>
+                      </td>
+                      <td className="py-3 px-3 font-mono tabular-nums text-[#525252]">
+                        {order.items?.length || 1}
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono tabular-nums font-medium text-[#171717]">
+                        ₹{Number(order.total || 0).toLocaleString('en-IN')}
+                      </td>
+                      <td className="py-3 px-3">
+                        <span className={`inline-block px-2 py-0.5 rounded text-[11px] font-medium capitalize ${statusClass}`}>
+                          {status}
+                        </span>
+                      </td>
+                      <td className="py-3 pl-3 text-right">
+                        <Link
+                          href={`/admin/orders?search=${order.orderNumber || order.id}`}
+                          className="text-[#C85A32] font-medium hover:underline"
+                        >
+                          Details
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
 
                 {recentOrders.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-stone-400">
-                      No customer orders recorded yet.
+                    <td colSpan={6} className="py-8 text-center text-[#737373]">
+                      No orders recorded yet
                     </td>
                   </tr>
                 )}

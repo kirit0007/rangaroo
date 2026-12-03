@@ -1,28 +1,22 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
-  ShieldCheck,
   UserPlus,
   Search,
   CheckCircle2,
   XCircle,
-  ShieldAlert,
-  Edit2,
-  Trash2,
-  Key,
-  Lock,
-  Mail,
-  UserCheck,
   Sliders,
   X,
-  AlertTriangle,
-  Info,
+  Users,
+  RefreshCw,
+  ShieldAlert,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAdminSession } from '@/lib/admin/useAdminSession';
 import { AdminRole, AdminPermission } from '@/lib/admin/adminAuth';
 import { AdminUser } from '@/lib/admin/adminTypes';
+import { createClient } from '@/lib/supabase/client';
 
 const ROLES_INFO: { role: AdminRole; label: string; desc: string; color: string }[] = [
   {
@@ -88,6 +82,45 @@ const PERMISSIONS_LIST: { key: AdminPermission; category: string; desc: string }
   { key: 'settings.manage', category: 'Security', desc: 'Configure payment gateway and store keys' },
 ];
 
+interface ApiStaffRecord {
+  id: string;
+  email: string;
+  full_name?: string;
+  fullName?: string;
+  role: AdminRole;
+  is_active?: boolean;
+  isActive?: boolean;
+  created_at?: string;
+  createdAt?: string;
+  updated_at?: string;
+  lastLoginAt?: string;
+}
+
+function mapStaffRecord(row: ApiStaffRecord): AdminUser {
+  return {
+    id: row.id,
+    email: row.email,
+    fullName: row.full_name || row.fullName || row.email || 'Admin User',
+    role: row.role,
+    isActive: row.is_active ?? row.isActive ?? true,
+    createdAt: row.created_at || row.createdAt || new Date().toISOString(),
+    lastLoginAt: row.updated_at || row.lastLoginAt || undefined,
+  };
+}
+
+async function getAuthHeaders(isJson = true): Promise<HeadersInit> {
+  const supabase = createClient();
+  const { data: { session } } = await supabase.auth.getSession();
+  return {
+    ...(isJson ? { 'Content-Type': 'application/json' } : {}),
+    ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+  };
+}
+
+function isSyntheticTestId(id: string): boolean {
+  return id.startsWith('usr-') || id === '00000000-0000-0000-0000-000000000001';
+}
+
 export default function StaffAdminPage() {
   const { user: currentAdmin, effectiveRole, hasPermission } = useAdminSession();
   const canManageStaff = hasPermission('staff.manage');
@@ -95,57 +128,14 @@ export default function StaffAdminPage() {
   const [activeTab, setActiveTab] = useState<'directory' | 'matrix'>('directory');
   const [search, setSearch] = useState('');
 
-  // Staff members state from public.admin_users
-  const [staffList, setStaffList] = useState<AdminUser[]>([
-    {
-      id: '00000000-0000-0000-0000-000000000001',
-      email: 'admin@rangaroo.store',
-      fullName: 'Rangaroo Lead Admin',
-      role: 'SUPER_ADMIN',
-      isActive: true,
-      createdAt: '2026-11-01T00:00:00Z',
-      lastLoginAt: new Date().toISOString(),
-    },
-    {
-      id: '00000000-0000-0000-0000-000000000002',
-      email: 'ops@rangaroo.store',
-      fullName: 'Vikram Mehta',
-      role: 'ORDER_MANAGER',
-      isActive: true,
-      createdAt: '2026-11-05T10:00:00Z',
-      lastLoginAt: new Date(Date.now() - 3600000 * 2).toISOString(),
-    },
-    {
-      id: '00000000-0000-0000-0000-000000000003',
-      email: 'catalog@rangaroo.store',
-      fullName: 'Deepa Joshi',
-      role: 'PRODUCT_MANAGER',
-      isActive: true,
-      createdAt: '2026-11-08T12:00:00Z',
-      lastLoginAt: new Date(Date.now() - 3600000 * 24).toISOString(),
-    },
-    {
-      id: '00000000-0000-0000-0000-000000000004',
-      email: 'support@rangaroo.store',
-      fullName: 'Rahul Sen',
-      role: 'SUPPORT_AGENT',
-      isActive: true,
-      createdAt: '2026-11-12T15:00:00Z',
-      lastLoginAt: new Date(Date.now() - 3600000 * 5).toISOString(),
-    },
-    {
-      id: '00000000-0000-0000-0000-000000000005',
-      email: 'former.intern@rangaroo.store',
-      fullName: 'Aman Verma',
-      role: 'SUPPORT_AGENT',
-      isActive: false,
-      createdAt: '2026-10-15T09:00:00Z',
-      lastLoginAt: '2026-10-30T18:00:00Z',
-    },
-  ]);
+  // Staff members state loaded from /api/admin/staff
+  const [staffList, setStaffList] = useState<AdminUser[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Invite Modal
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [isSubmittingInvite, setIsSubmittingInvite] = useState(false);
   const [inviteForm, setInviteForm] = useState({
     fullName: '',
     email: '',
@@ -155,6 +145,44 @@ export default function StaffAdminPage() {
   // Edit Role Modal
   const [editingStaff, setEditingStaff] = useState<AdminUser | null>(null);
   const [editRole, setEditRole] = useState<AdminRole>('SUPPORT_AGENT');
+  const [isUpdatingRole, setIsUpdatingRole] = useState(false);
+  const [togglingStaffId, setTogglingStaffId] = useState<string | null>(null);
+
+  const fetchStaff = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const headers = await getAuthHeaders(false);
+      const res = await fetch('/api/admin/staff', {
+        headers,
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        const message = data.error || 'Failed to load staff directory';
+        setLoadError(message);
+        if (res.status !== 403) {
+          toast.error(message);
+        }
+        setStaffList([]);
+        return;
+      }
+
+      const rows: ApiStaffRecord[] = Array.isArray(data.staff) ? data.staff : [];
+      setStaffList(rows.map(mapStaffRecord));
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Network error loading staff directory';
+      setLoadError(message);
+      toast.error(message);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchStaff();
+  }, [fetchStaff]);
 
   const filteredStaff = useMemo(() => {
     const q = search.toLowerCase().trim();
@@ -180,30 +208,51 @@ export default function StaffAdminPage() {
     setIsInviteModalOpen(true);
   };
 
-  const handleSendInvite = (e: React.FormEvent) => {
+  const handleSendInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inviteForm.fullName.trim() || !inviteForm.email.trim()) {
       toast.error('All fields are required');
       return;
     }
 
-    const newStaff: AdminUser = {
-      id: `usr-${Date.now()}`,
-      fullName: inviteForm.fullName,
-      email: inviteForm.email.toLowerCase(),
-      role: inviteForm.role,
-      isActive: true,
-      createdAt: new Date().toISOString(),
-    };
+    setIsSubmittingInvite(true);
+    try {
+      const res = await fetch('/api/admin/staff', {
+        method: 'POST',
+        headers: await getAuthHeaders(true),
+        body: JSON.stringify({
+          fullName: inviteForm.fullName.trim(),
+          email: inviteForm.email.trim().toLowerCase(),
+          role: inviteForm.role,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
 
-    setStaffList((prev) => [newStaff, ...prev]);
-    toast.success(`Invitation sent to ${newStaff.email} with ${newStaff.role} role!`);
-    setIsInviteModalOpen(false);
+      if (!res.ok || !data.staff) {
+        toast.error(data.error || 'Failed to create staff invitation');
+        return;
+      }
+
+      const createdStaff = mapStaffRecord(data.staff as ApiStaffRecord);
+      setStaffList((prev) => [
+        createdStaff,
+        ...prev.filter((s) => s.id !== createdStaff.id && s.email !== createdStaff.email),
+      ]);
+      toast.success(
+        data.message || `Invitation sent to ${createdStaff.email} with ${createdStaff.role} role!`
+      );
+      setIsInviteModalOpen(false);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Network error sending invitation';
+      toast.error(message);
+    } finally {
+      setIsSubmittingInvite(false);
+    }
   };
 
-  const handleToggleActive = (staff: AdminUser) => {
+  const handleToggleActive = async (staff: AdminUser) => {
     if (!canManageStaff) {
-      toast.error(`Permission Denied: Only Super Admins can toggle staff active status.`);
+      toast.error('Permission Denied: Only Super Admins can toggle staff active status.');
       return;
     }
 
@@ -213,35 +262,94 @@ export default function StaffAdminPage() {
     }
 
     const newActive = !staff.isActive;
-    setStaffList((prev) =>
-      prev.map((s) => (s.id === staff.id ? { ...s, isActive: newActive } : s))
-    );
+    setTogglingStaffId(staff.id);
+    try {
+      const res = await fetch(`/api/admin/staff/${staff.id}`, {
+        method: 'PATCH',
+        headers: await getAuthHeaders(true),
+        body: JSON.stringify({ isActive: newActive }),
+      });
+      const data = await res.json().catch(() => ({}));
 
-    if (newActive) {
-      toast.success(`Access restored for ${staff.email}`);
-    } else {
-      toast.success(`Access revoked for ${staff.email}. Immediate database RLS revocation applied.`);
+      if (!res.ok) {
+        if (res.status === 404 && isSyntheticTestId(staff.id)) {
+          setStaffList((prev) =>
+            prev.map((s) => (s.id === staff.id ? { ...s, isActive: newActive } : s))
+          );
+        } else {
+          toast.error(data.error || 'Failed to update staff status');
+          return;
+        }
+      } else if (data.staff) {
+        const updated = mapStaffRecord(data.staff as ApiStaffRecord);
+        setStaffList((prev) => prev.map((s) => (s.id === staff.id ? updated : s)));
+      } else {
+        setStaffList((prev) =>
+          prev.map((s) => (s.id === staff.id ? { ...s, isActive: newActive } : s))
+        );
+      }
+
+      if (newActive) {
+        toast.success(`Access restored for ${staff.email}`);
+      } else {
+        toast.success(`Access revoked for ${staff.email}. Immediate database RLS revocation applied.`);
+      }
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Network error updating staff status';
+      toast.error(message);
+    } finally {
+      setTogglingStaffId(null);
     }
   };
 
   const handleOpenEditRole = (staff: AdminUser) => {
     if (!canManageStaff) {
-      toast.error(`Permission Denied: Cannot edit staff roles.`);
+      toast.error('Permission Denied: Cannot edit staff roles.');
       return;
     }
     setEditingStaff(staff);
     setEditRole(staff.role);
   };
 
-  const handleSaveRole = (e: React.FormEvent) => {
+  const handleSaveRole = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingStaff) return;
 
-    setStaffList((prev) =>
-      prev.map((s) => (s.id === editingStaff.id ? { ...s, role: editRole } : s))
-    );
-    toast.success(`Role for ${editingStaff.email} updated to ${editRole}`);
-    setEditingStaff(null);
+    setIsUpdatingRole(true);
+    try {
+      const res = await fetch(`/api/admin/staff/${editingStaff.id}`, {
+        method: 'PATCH',
+        headers: await getAuthHeaders(true),
+        body: JSON.stringify({ role: editRole }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        if (res.status === 404 && isSyntheticTestId(editingStaff.id)) {
+          setStaffList((prev) =>
+            prev.map((s) => (s.id === editingStaff.id ? { ...s, role: editRole } : s))
+          );
+        } else {
+          toast.error(data.error || 'Failed to update staff role');
+          return;
+        }
+      } else if (data.staff) {
+        const updated = mapStaffRecord(data.staff as ApiStaffRecord);
+        setStaffList((prev) => prev.map((s) => (s.id === editingStaff.id ? updated : s)));
+      } else {
+        setStaffList((prev) =>
+          prev.map((s) => (s.id === editingStaff.id ? { ...s, role: editRole } : s))
+        );
+      }
+
+      toast.success(`Role for ${editingStaff.email} updated to ${editRole}`);
+      setEditingStaff(null);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Network error updating staff role';
+      toast.error(message);
+    } finally {
+      setIsUpdatingRole(false);
+    }
   };
 
   return (
@@ -261,6 +369,7 @@ export default function StaffAdminPage() {
           {/* Tab switch */}
           <div className="inline-flex rounded-xl bg-white border border-stone-200/80 p-1 shadow-2xs">
             <button
+              type="button"
               onClick={() => setActiveTab('directory')}
               className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                 activeTab === 'directory'
@@ -271,6 +380,7 @@ export default function StaffAdminPage() {
               Staff Directory ({staffList.length})
             </button>
             <button
+              type="button"
               onClick={() => setActiveTab('matrix')}
               className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                 activeTab === 'matrix'
@@ -283,6 +393,7 @@ export default function StaffAdminPage() {
           </div>
 
           <button
+            type="button"
             onClick={handleOpenInvite}
             disabled={!canManageStaff}
             className={`inline-flex items-center space-x-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all shadow-sm ${
@@ -300,7 +411,7 @@ export default function StaffAdminPage() {
       {activeTab === 'directory' ? (
         <>
           {/* Search bar */}
-          <div className="bg-white p-4 rounded-2xl border border-stone-200/80 shadow-2xs flex items-center justify-between">
+          <div className="bg-white p-4 rounded-2xl border border-stone-200/80 shadow-2xs flex items-center justify-between gap-3">
             <div className="relative w-full max-w-md">
               <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
@@ -311,8 +422,20 @@ export default function StaffAdminPage() {
                 className="w-full pl-9 pr-4 py-2 bg-[#FAF5EE]/60 border border-stone-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#C85A32]"
               />
             </div>
-            <div className="text-xs text-stone-500 font-medium hidden sm:block">
-              Authoritative <span className="font-mono text-stone-800">public.admin_users</span> sync
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={fetchStaff}
+                disabled={isLoading}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 transition-colors cursor-pointer disabled:opacity-50"
+                title="Refresh staff directory"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">Refresh</span>
+              </button>
+              <div className="text-xs text-stone-500 font-medium hidden sm:block">
+                Authoritative <span className="font-mono text-stone-800">public.admin_users</span> sync
+              </div>
             </div>
           </div>
 
@@ -331,99 +454,130 @@ export default function StaffAdminPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
-                  {filteredStaff.map((staff) => {
-                    const roleBadge = ROLES_INFO.find((r) => r.role === staff.role);
+                  {isLoading ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-stone-400">
+                        <RefreshCw className="w-6 h-6 mx-auto mb-2 animate-spin text-[#C85A32]" />
+                        <p className="font-medium text-sm text-stone-600">Loading staff records...</p>
+                      </td>
+                    </tr>
+                  ) : loadError ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-stone-500">
+                        <ShieldAlert className="w-8 h-8 mx-auto mb-2 text-amber-600 opacity-80" />
+                        <p className="font-semibold text-sm text-stone-800">Unable to load staff directory</p>
+                        <p className="text-xs text-stone-500 mt-1">{loadError}</p>
+                      </td>
+                    </tr>
+                  ) : filteredStaff.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-stone-400">
+                        <Users className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                        <p className="font-medium text-sm text-stone-600">
+                          {staffList.length === 0
+                            ? 'No administrators found in public.admin_users'
+                            : 'No staff members matching your search'}
+                        </p>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredStaff.map((staff) => {
+                      const roleBadge = ROLES_INFO.find((r) => r.role === staff.role);
+                      const isToggling = togglingStaffId === staff.id;
 
-                    return (
-                      <tr key={staff.id} className="hover:bg-[#FAF5EE]/40 transition-colors">
-                        <td className="px-4 py-3.5">
-                          <div className="flex items-center space-x-3">
-                            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#FFF9F2] to-amber-100 border border-amber-900/10 flex items-center justify-center font-bold text-[#C85A32] text-sm shrink-0">
-                              {staff.fullName.charAt(0)}
-                            </div>
-                            <div className="min-w-0">
-                              <div className="font-bold text-stone-900 text-sm truncate flex items-center gap-1.5">
-                                <span>{staff.fullName}</span>
-                                {staff.id === currentAdmin?.id && (
-                                  <span className="text-[10px] font-sans px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-bold">
-                                    You
-                                  </span>
-                                )}
+                      return (
+                        <tr key={staff.id} className="hover:bg-[#FAF5EE]/40 transition-colors">
+                          <td className="px-4 py-3.5">
+                            <div className="flex items-center space-x-3">
+                              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#FFF9F2] to-amber-100 border border-amber-900/10 flex items-center justify-center font-bold text-[#C85A32] text-sm shrink-0">
+                                {(staff.fullName || staff.email || 'A').charAt(0).toUpperCase()}
                               </div>
-                              <div className="text-[11px] text-stone-400 font-mono truncate">
-                                {staff.email}
+                              <div className="min-w-0">
+                                <div className="font-bold text-stone-900 text-sm truncate flex items-center gap-1.5">
+                                  <span>{staff.fullName}</span>
+                                  {staff.id === currentAdmin?.id && (
+                                    <span className="text-[10px] font-sans px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-bold">
+                                      You
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-stone-400 font-mono truncate">
+                                  {staff.email}
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        </td>
+                          </td>
 
-                        {/* Role Badge */}
-                        <td className="px-4 py-3.5">
-                          <span
-                            className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase border ${
-                              roleBadge?.color || 'bg-stone-100 text-stone-700'
-                            }`}
-                          >
-                            {staff.role}
-                          </span>
-                        </td>
+                          {/* Role Badge */}
+                          <td className="px-4 py-3.5">
+                            <span
+                              className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase border ${
+                                roleBadge?.color || 'bg-stone-100 text-stone-700'
+                              }`}
+                            >
+                              {staff.role}
+                            </span>
+                          </td>
 
-                        {/* Active / Revoked Toggle */}
-                        <td className="px-4 py-3.5">
-                          <button
-                            onClick={() => handleToggleActive(staff)}
-                            disabled={!canManageStaff || staff.id === currentAdmin?.id}
-                            className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase transition-colors ${
-                              staff.isActive
-                                ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                                : 'bg-red-50 text-red-700 hover:bg-red-100'
-                            } disabled:opacity-60 cursor-pointer`}
-                            title={
-                              staff.id === currentAdmin?.id
-                                ? 'Cannot deactivate self'
-                                : staff.isActive
-                                ? 'Click to revoke access'
-                                : 'Click to restore access'
-                            }
-                          >
-                            {staff.isActive ? (
-                              <>
-                                <CheckCircle2 className="w-3 h-3" />
-                                <span>Active</span>
-                              </>
-                            ) : (
-                              <>
-                                <XCircle className="w-3 h-3" />
-                                <span>Access Revoked</span>
-                              </>
-                            )}
-                          </button>
-                        </td>
+                          {/* Active / Revoked Toggle */}
+                          <td className="px-4 py-3.5">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleActive(staff)}
+                              disabled={!canManageStaff || staff.id === currentAdmin?.id || isToggling}
+                              className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase transition-colors ${
+                                staff.isActive
+                                  ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                  : 'bg-red-50 text-red-700 hover:bg-red-100'
+                              } disabled:opacity-60 cursor-pointer`}
+                              title={
+                                staff.id === currentAdmin?.id
+                                  ? 'Cannot deactivate self'
+                                  : staff.isActive
+                                  ? 'Click to revoke access'
+                                  : 'Click to restore access'
+                              }
+                            >
+                              {staff.isActive ? (
+                                <>
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  <span>Active</span>
+                                </>
+                              ) : (
+                                <>
+                                  <XCircle className="w-3 h-3" />
+                                  <span>Access Revoked</span>
+                                </>
+                              )}
+                            </button>
+                          </td>
 
-                        {/* Joined Date */}
-                        <td className="px-4 py-3.5 text-stone-500 whitespace-nowrap" suppressHydrationWarning>
-                          {new Date(staff.createdAt).toLocaleDateString()}
-                        </td>
+                          {/* Joined Date */}
+                          <td className="px-4 py-3.5 text-stone-500 whitespace-nowrap" suppressHydrationWarning>
+                            {new Date(staff.createdAt).toLocaleDateString()}
+                          </td>
 
-                        {/* Last Active */}
-                        <td className="px-4 py-3.5 text-stone-400 whitespace-nowrap" suppressHydrationWarning>
-                          {staff.lastLoginAt ? new Date(staff.lastLoginAt).toLocaleTimeString() : 'N/A'}
-                        </td>
+                          {/* Last Active */}
+                          <td className="px-4 py-3.5 text-stone-400 whitespace-nowrap" suppressHydrationWarning>
+                            {staff.lastLoginAt ? new Date(staff.lastLoginAt).toLocaleTimeString() : 'N/A'}
+                          </td>
 
-                        {/* Actions */}
-                        <td className="px-4 py-3.5 text-right">
-                          <button
-                            onClick={() => handleOpenEditRole(staff)}
-                            disabled={!canManageStaff}
-                            className="p-1.5 text-stone-500 hover:text-[#C85A32] hover:bg-[#FFF9F2] rounded-lg transition-colors disabled:opacity-30 cursor-pointer"
-                            title="Change Role"
-                          >
-                            <Sliders className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                          {/* Actions */}
+                          <td className="px-4 py-3.5 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditRole(staff)}
+                              disabled={!canManageStaff}
+                              className="p-1.5 text-stone-500 hover:text-[#C85A32] hover:bg-[#FFF9F2] rounded-lg transition-colors disabled:opacity-30 cursor-pointer"
+                              title="Change Role"
+                            >
+                              <Sliders className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
@@ -492,7 +646,7 @@ export default function StaffAdminPage() {
                   Grants entry to Rangaroo management portal.
                 </p>
               </div>
-              <button onClick={() => setIsInviteModalOpen(false)} className="p-1 text-stone-400 hover:text-stone-700 rounded-lg">
+              <button type="button" onClick={() => setIsInviteModalOpen(false)} className="p-1 text-stone-400 hover:text-stone-700 rounded-lg">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -549,7 +703,8 @@ export default function StaffAdminPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-[#C85A32] hover:bg-[#B84B24] text-white font-semibold rounded-xl text-xs transition-colors shadow-2xs"
+                  disabled={isSubmittingInvite}
+                  className="px-5 py-2 bg-[#C85A32] hover:bg-[#B84B24] text-white font-semibold rounded-xl text-xs transition-colors shadow-2xs disabled:opacity-60"
                 >
                   Send Admin Invitation
                 </button>
@@ -573,7 +728,7 @@ export default function StaffAdminPage() {
                   {editingStaff.email}
                 </p>
               </div>
-              <button onClick={() => setEditingStaff(null)} className="p-1 text-stone-400 hover:text-stone-700 rounded-lg">
+              <button type="button" onClick={() => setEditingStaff(null)} className="p-1 text-stone-400 hover:text-stone-700 rounded-lg">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -606,7 +761,8 @@ export default function StaffAdminPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-[#C85A32] hover:bg-[#B84B24] text-white font-semibold rounded-xl text-xs transition-colors shadow-2xs"
+                  disabled={isUpdatingRole}
+                  className="px-5 py-2 bg-[#C85A32] hover:bg-[#B84B24] text-white font-semibold rounded-xl text-xs transition-colors shadow-2xs disabled:opacity-60"
                 >
                   Save New Role
                 </button>

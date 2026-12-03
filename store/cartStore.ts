@@ -7,6 +7,8 @@ import { CartItem, Product } from '@/types';
 export interface CartStore {
   items: CartItem[];
   isOpen: boolean;
+  appliedCoupon: { code: string; discountType: 'percentage' | 'fixed'; discountValue: number } | null;
+  setAppliedCoupon: (coupon: { code: string; discountType: 'percentage' | 'fixed'; discountValue: number } | null) => void;
   isGiftWrapped: boolean;
   giftMessage: string;
   setGiftWrap: (isGiftWrapped: boolean) => void;
@@ -34,6 +36,8 @@ export const useCartStore = create<CartStore>()(
     (set, get) => ({
       items: [],
       isOpen: false,
+      appliedCoupon: null,
+      setAppliedCoupon: (coupon) => set({ appliedCoupon: coupon }),
       isGiftWrapped: false,
       giftMessage: '',
 
@@ -90,7 +94,7 @@ export const useCartStore = create<CartStore>()(
         }));
       },
 
-      clearCart: () => set({ items: [] }),
+      clearCart: () => set({ items: [], appliedCoupon: null }),
       toggleCart: () => set((state) => ({ isOpen: !state.isOpen })),
       openCart: () => set({ isOpen: true }),
       closeCart: () => set({ isOpen: false }),

@@ -1,3 +1,4 @@
+import { safeJsonLd } from '@/lib/security/validators';
 import { Metadata } from 'next';
 import FAQClient from './FAQClient';
 import { faqs } from '@/data/faq';
@@ -35,7 +36,7 @@ export default function FAQPage() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }}
       />
       <FAQClient />
     </>

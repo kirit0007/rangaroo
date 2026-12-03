@@ -333,7 +333,10 @@ test.describe('Rangaroo Enterprise Admin Modules E2E Test Suite', () => {
     await modal.locator('button:has-text("Save Coupon")').click();
 
     // Verify coupon in table
-    await expect(page.locator(`text=${couponCode}`)).toBeVisible();
+    await expect(page.locator(`text=${couponCode}`).first()).toBeVisible();
+
+    // Wait for toast to dismiss and table to stabilize before editing
+    await page.waitForTimeout(1500);
 
     // Edit coupon
     const couponRow = page.locator(`tr:has-text("${couponCode}")`);

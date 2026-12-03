@@ -9,10 +9,30 @@ export default function ContactPage() {
     document.title = 'Contact Us | Rangaroo';
   }, []);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    toast.success("Message sent! We'll reply within 24 hours.");
-    e.currentTarget.reset();
+    const form = e.currentTarget;
+    const formData = new FormData(form);
+    const inputs = form.querySelectorAll('input, textarea, select');
+    const name = String(formData.get('name') || (inputs[0] as HTMLInputElement)?.value || '').trim();
+    const email = String(formData.get('email') || (inputs[1] as HTMLInputElement)?.value || '').trim();
+    const subject = String(formData.get('subject') || (inputs[2] as HTMLSelectElement)?.value || 'General Inquiry').trim();
+    const message = String(formData.get('message') || (inputs[3] as HTMLTextAreaElement)?.value || '').trim();
+    try {
+      const res = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, subject, message }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to send message');
+      }
+      toast.success("Message sent! We'll reply within 24 hours.");
+      form.reset();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not send message. Please WhatsApp us.');
+    }
   };
 
   return (

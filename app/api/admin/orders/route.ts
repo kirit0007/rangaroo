@@ -1,3 +1,4 @@
+import { validateIdentifier } from '@/lib/security/validators';
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { requireAdminPermission, maskCustomerPII, checkRolePermission, logAdminAction } from '@/lib/admin/adminAuth';
@@ -279,7 +280,7 @@ export async function PATCH(request: NextRequest) {
         await supabase
           .from('orders')
           .update(updateData)
-          .or(`id.eq.${cleanId},order_number.eq.${cleanId}`);
+          .eq(validateIdentifier(cleanId).isUuid ? 'id' : 'order_number', validateIdentifier(cleanId).value);
       }
 
       await logAdminAction({
@@ -317,7 +318,7 @@ export async function PATCH(request: NextRequest) {
       const { error: refundErr } = await supabase
         .from('orders')
         .update(updateData)
-        .or(`id.eq.${cleanId},order_number.eq.${cleanId}`);
+        .eq(validateIdentifier(cleanId).isUuid ? 'id' : 'order_number', validateIdentifier(cleanId).value);
 
       if (refundErr) {
         return NextResponse.json({ error: refundErr.message }, { status: 400 });
@@ -354,7 +355,7 @@ export async function PATCH(request: NextRequest) {
     const { error: dbErr } = await supabase
       .from('orders')
       .update(updateData)
-      .or(`id.eq.${cleanId},order_number.eq.${cleanId}`);
+      .eq(validateIdentifier(cleanId).isUuid ? 'id' : 'order_number', validateIdentifier(cleanId).value);
 
     if (dbErr) {
       console.warn('[Supabase Status Update Notice]', dbErr.message);

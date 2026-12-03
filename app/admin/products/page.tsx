@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import {
   Package,
@@ -19,11 +19,38 @@ import {
   Layers,
   ArrowUpDown,
   Filter,
+  Loader2,
+  Star,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAdminStore } from '@/store/adminStore';
+import { createClient } from '@/lib/supabase/client';
 import { products as initialProducts, categories, collections } from '@/data/products';
 import { Product } from '@/types';
+
+const getAccessToken = async (): Promise<string | null> => {
+  try {
+    const supabase = createClient();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    return session?.access_token || null;
+  } catch {
+    return null;
+  }
+};
+
+const getAuthHeaders = async (includeJsonContentType = true): Promise<Record<string, string>> => {
+  const headers: Record<string, string> = {};
+  if (includeJsonContentType) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const token = await getAccessToken();
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  return headers;
+};
 
 export default function ProductsAdminPage() {
   const storeProducts = useAdminStore((state) => state.products) || initialProducts;
@@ -36,6 +63,8 @@ export default function ProductsAdminPage() {
   const [stockFilter, setStockFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -54,6 +83,7 @@ export default function ProductsAdminPage() {
     stockQuantity: 50,
     ageGroup: '5+',
     imageUrl: '/logo.png',
+    images: ['/logo.png'] as string[],
     shortDescription: 'Handmade DIY Plaster Figurine Paint Kit',
     description: 'Complete creative craft kit with figurines, rich acrylic paints, brushes, and kid-safe varnish.',
     kitContents: '2 Figurines, 6 Paint Pots, 1 Fine Tip Brush, 1 Flat Brush',
@@ -63,6 +93,37 @@ export default function ProductsAdminPage() {
     metaDescription: '',
     tags: 'diy, kids, craft, paint',
   });
+
+  // Sync products from backend API on mount while keeping local store fallback intact
+  useEffect(() => {
+    let cancelled = false;
+    const loadProducts = async () => {
+      setIsLoading(true);
+      try {
+        const headers = await getAuthHeaders(false);
+        const res = await fetch('/api/admin/products?limit=100', {
+          headers,
+          cache: 'no-store',
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (Array.isArray(data.products) && data.products.length > 0 && !cancelled) {
+          const current = useAdminStore.getState().products || [];
+          const dbIds = new Set(data.products.map((p: Product) => p.id));
+          const remainingLocal = current.filter((p) => !dbIds.has(p.id));
+          useAdminStore.setState({ products: [...data.products, ...remainingLocal] });
+        }
+      } catch (err) {
+        console.warn('Failed to sync products from API:', err);
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+    loadProducts();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Filtered products list
   const filteredProducts = useMemo(() => {
@@ -98,6 +159,7 @@ export default function ProductsAdminPage() {
       stockQuantity: 50,
       ageGroup: '5+',
       imageUrl: '/logo.png',
+      images: ['/logo.png'],
       shortDescription: 'Handmade DIY Plaster Figurine Paint Kit',
       description: 'Complete creative craft kit with figurines, rich non-toxic paints, brushes, and instructions.',
       kitContents: '2 Figurines, 6 Paints, 2 Brushes, Color Palette Guide',
@@ -113,6 +175,12 @@ export default function ProductsAdminPage() {
 
   const handleOpenEdit = (product: Product) => {
     setEditingProduct(product);
+    const initialImages =
+      Array.isArray(product.images) && product.images.length > 0
+        ? product.images.filter(Boolean)
+        : ['/logo.png'];
+    const primaryImage = initialImages[0] || '/logo.png';
+
     setFormData({
       name: product.name,
       slug: product.slug || product.name.toLowerCase().replace(/\s+/g, '-'),
@@ -122,7 +190,8 @@ export default function ProductsAdminPage() {
       collectionId: product.collectionId,
       stockQuantity: product.stockQuantity,
       ageGroup: product.ageGroup || '5+',
-      imageUrl: product.images?.[0] || '/logo.png',
+      imageUrl: primaryImage,
+      images: initialImages,
       shortDescription: product.shortDescription || '',
       description: product.description || '',
       kitContents: Array.isArray(product.kitContents) ? product.kitContents.join(', ') : '',
@@ -136,6 +205,85 @@ export default function ProductsAdminPage() {
     setIsModalOpen(true);
   };
 
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    setIsUploadingImage(true);
+    try {
+      const headers = await getAuthHeaders(false);
+      const uploadedUrls: string[] = [];
+
+      for (const file of files) {
+        const body = new FormData();
+        body.append('file', file);
+
+        const res = await fetch('/api/upload', {
+          method: 'POST',
+          headers,
+          body,
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          toast.error(data?.error || `Failed to upload ${file.name} (${res.status})`);
+          continue;
+        }
+
+        const uploadedUrl = data?.url || data?.publicUrl;
+        if (uploadedUrl) {
+          uploadedUrls.push(uploadedUrl);
+        }
+      }
+
+      if (uploadedUrls.length > 0) {
+        setFormData((prev) => {
+          const existing = prev.images.filter((img) => img && img !== '/logo.png');
+          const nextImages = [...existing, ...uploadedUrls];
+          return {
+            ...prev,
+            images: nextImages,
+            imageUrl: nextImages[0] || '/logo.png',
+          };
+        });
+        toast.success(
+          uploadedUrls.length === 1
+            ? 'Image uploaded successfully!'
+            : `${uploadedUrls.length} images uploaded successfully!`
+        );
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Image upload failed');
+    } finally {
+      setIsUploadingImage(false);
+      e.target.value = '';
+    }
+  };
+
+  const handlePromoteImage = (index: number) => {
+    setFormData((prev) => {
+      if (index <= 0 || index >= prev.images.length) return prev;
+      const selected = prev.images[index];
+      const nextImages = [selected, ...prev.images.filter((_, i) => i !== index)];
+      return {
+        ...prev,
+        images: nextImages,
+        imageUrl: selected,
+      };
+    });
+  };
+
+  const handleRemoveImage = (index: number) => {
+    setFormData((prev) => {
+      const nextImages = prev.images.filter((_, i) => i !== index);
+      return {
+        ...prev,
+        images: nextImages,
+        imageUrl: nextImages[0] || '',
+      };
+    });
+  };
+
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name.trim()) {
@@ -147,6 +295,14 @@ export default function ProductsAdminPage() {
       formData.slug.trim() ||
       formData.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
+    const cleanedImages = formData.images.map((s) => s.trim()).filter(Boolean);
+    const finalImages =
+      cleanedImages.length > 0
+        ? cleanedImages
+        : formData.imageUrl.trim()
+        ? [formData.imageUrl.trim()]
+        : ['/logo.png'];
+
     const productPayload: Product = {
       id: editingProduct ? editingProduct.id : `kit-${Date.now()}`,
       name: formData.name,
@@ -157,7 +313,7 @@ export default function ProductsAdminPage() {
       compareAtPrice: Number(formData.compareAtPrice) || undefined,
       categoryId: formData.categoryId,
       collectionId: formData.collectionId,
-      images: [formData.imageUrl || '/logo.png'],
+      images: finalImages,
       kitContents: formData.kitContents.split(',').map((s) => s.trim()).filter(Boolean),
       ageGroup: formData.ageGroup,
       difficulty: 'beginner',
@@ -175,40 +331,143 @@ export default function ProductsAdminPage() {
 
     if (editingProduct) {
       updateProduct(editingProduct.id, productPayload);
+      setIsModalOpen(false);
       toast.success('Product updated successfully!');
+
+      try {
+        const headers = await getAuthHeaders(true);
+        const res = await fetch(`/api/admin/products/${encodeURIComponent(editingProduct.id)}`, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify(productPayload),
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          if (res.status === 403 || res.status >= 500) {
+            toast.error(errData?.error || 'Failed to sync product changes to server');
+          } else {
+            console.warn('[Products Admin] PATCH sync warning:', errData?.error || res.status);
+          }
+        }
+      } catch (err) {
+        console.warn('[Products Admin] PATCH request failed:', err);
+      }
     } else {
       addProduct(productPayload);
+      setIsModalOpen(false);
       toast.success('Product created and added to catalog!');
+
+      try {
+        const headers = await getAuthHeaders(true);
+        const res = await fetch('/api/admin/products', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ product: productPayload }),
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          if (res.status === 403 || res.status >= 500) {
+            toast.error(errData?.error || 'Failed to save new product to server');
+          } else {
+            console.warn('[Products Admin] POST sync warning:', errData?.error || res.status);
+          }
+        }
+      } catch (err) {
+        console.warn('[Products Admin] POST request failed:', err);
+      }
     }
-
-    setIsModalOpen(false);
   };
 
-  const handleToggleActive = (productId: string, currentStatus: boolean) => {
-    updateProduct(productId, { isActive: !currentStatus });
-    toast.success(`Product ${!currentStatus ? 'activated' : 'hidden from store'}`);
+  const handleToggleActive = async (productId: string, currentStatus: boolean) => {
+    const nextActive = !currentStatus;
+    updateProduct(productId, { isActive: nextActive });
+    toast.success(`Product ${nextActive ? 'activated' : 'hidden from store'}`);
+
+    try {
+      const headers = await getAuthHeaders(true);
+      const res = await fetch(`/api/admin/products/${encodeURIComponent(productId)}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ isActive: nextActive }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        if (res.status === 403 || res.status >= 500) {
+          toast.error(errData?.error || 'Failed to update product status on server');
+        }
+      }
+    } catch (err) {
+      console.warn('[Products Admin] Toggle active failed:', err);
+    }
   };
 
-  const handleDelete = (productId: string) => {
+  const handleDelete = async (productId: string) => {
     deleteProduct(productId);
     setIsDeleteConfirmOpen(null);
     toast.success('Product removed from catalog');
+
+    try {
+      const headers = await getAuthHeaders(false);
+      const res = await fetch(`/api/admin/products/${encodeURIComponent(productId)}`, {
+        method: 'DELETE',
+        headers,
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        if (res.status === 403 || res.status >= 500) {
+          toast.error(errData?.error || 'Failed to delete product from server');
+        }
+      }
+    } catch (err) {
+      console.warn('[Products Admin] Delete request failed:', err);
+    }
   };
 
   // Bulk actions
-  const handleBulkToggleActive = (active: boolean) => {
-    selectedProductIds.forEach((id) => {
+  const handleBulkToggleActive = async (active: boolean) => {
+    const ids = [...selectedProductIds];
+    ids.forEach((id) => {
       updateProduct(id, { isActive: active });
     });
-    toast.success(`${selectedProductIds.length} products ${active ? 'activated' : 'deactivated'}`);
+    toast.success(`${ids.length} products ${active ? 'activated' : 'deactivated'}`);
     setSelectedProductIds([]);
+
+    try {
+      const headers = await getAuthHeaders(true);
+      await Promise.allSettled(
+        ids.map((id) =>
+          fetch(`/api/admin/products/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify({ isActive: active }),
+          })
+        )
+      );
+    } catch (err) {
+      console.warn('[Products Admin] Bulk toggle failed:', err);
+    }
   };
 
-  const handleBulkDelete = () => {
-    if (confirm(`Are you sure you want to delete ${selectedProductIds.length} selected products?`)) {
-      selectedProductIds.forEach((id) => deleteProduct(id));
-      toast.success(`${selectedProductIds.length} products deleted`);
+  const handleBulkDelete = async () => {
+    const ids = [...selectedProductIds];
+    if (confirm(`Are you sure you want to delete ${ids.length} selected products?`)) {
+      ids.forEach((id) => deleteProduct(id));
+      toast.success(`${ids.length} products deleted`);
       setSelectedProductIds([]);
+
+      try {
+        const headers = await getAuthHeaders(false);
+        await Promise.allSettled(
+          ids.map((id) =>
+            fetch(`/api/admin/products/${encodeURIComponent(id)}`, {
+              method: 'DELETE',
+              headers,
+            })
+          )
+        );
+      } catch (err) {
+        console.warn('[Products Admin] Bulk delete failed:', err);
+      }
     }
   };
 
@@ -228,8 +487,14 @@ export default function ProductsAdminPage() {
           <h1 className="text-2xl sm:text-3xl font-bold font-outfit text-stone-900 tracking-tight">
             Products Catalog
           </h1>
-          <p className="text-xs sm:text-sm text-stone-500 mt-1">
-            Manage your DIY paint kits, pricing, stock levels, imagery, and SEO metadata.
+          <p className="text-xs sm:text-sm text-stone-500 mt-1 flex items-center gap-2">
+            <span>Manage your DIY paint kits, pricing, stock levels, imagery, and SEO metadata.</span>
+            {isLoading && (
+              <span className="inline-flex items-center gap-1 text-[11px] text-[#C85A32] font-medium">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                Syncing...
+              </span>
+            )}
           </p>
         </div>
 
@@ -618,14 +883,121 @@ export default function ProductsAdminPage() {
                     </div>
 
                     <div>
-                      <label className="block font-semibold text-stone-700 mb-1">Image URL</label>
-                      <input
-                        type="text"
-                        value={formData.imageUrl}
-                        onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
-                        className="w-full px-3.5 py-2 rounded-xl border border-stone-200 focus:ring-2 focus:ring-[#C85A32] focus:outline-none"
-                        placeholder="/images/products/dino.jpg"
-                      />
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block font-semibold text-stone-700">
+                          Product Images &amp; URL
+                        </label>
+                        <span className="text-[11px] text-stone-400">
+                          Max 5 MB per image · First image is primary
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          value={formData.imageUrl}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setFormData((prev) => {
+                              const nextImages = [...prev.images];
+                              if (val.trim()) {
+                                if (nextImages.length === 0) {
+                                  nextImages.push(val);
+                                } else {
+                                  nextImages[0] = val;
+                                }
+                              } else if (nextImages.length > 0) {
+                                nextImages[0] = '';
+                              }
+                              return { ...prev, imageUrl: val, images: nextImages };
+                            });
+                          }}
+                          className="flex-1 px-3.5 py-2 rounded-xl border border-stone-200 focus:ring-2 focus:ring-[#C85A32] focus:outline-none"
+                          placeholder="/images/products/dino.jpg"
+                        />
+
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          className="hidden"
+                          onChange={handleImageUpload}
+                        />
+
+                        <button
+                          type="button"
+                          disabled={isUploadingImage}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="inline-flex items-center justify-center space-x-1.5 px-3.5 py-2 rounded-xl bg-[#FAF5EE] hover:bg-[#F3E7D8] text-[#C85A32] border border-[#C85A32]/30 font-semibold text-xs transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed shrink-0"
+                        >
+                          {isUploadingImage ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>Uploading...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Upload className="w-3.5 h-3.5" />
+                              <span>Choose from Device</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      {/* Live Thumbnail Preview Strip */}
+                      {formData.images.filter(Boolean).length > 0 && (
+                        <div className="mt-2.5 flex flex-wrap gap-2.5">
+                          {formData.images.map((imgUrl, idx) => {
+                            if (!imgUrl) return null;
+                            const isPrimary = idx === 0;
+                            return (
+                              <div
+                                key={`${imgUrl.slice(0, 32)}-${idx}`}
+                                className={`relative w-20 h-20 rounded-xl overflow-hidden border bg-stone-100 group ${
+                                  isPrimary
+                                    ? 'border-[#C85A32] ring-2 ring-[#C85A32]/20'
+                                    : 'border-stone-200'
+                                }`}
+                              >
+                                <Image
+                                  src={imgUrl}
+                                  alt={`Product preview ${idx + 1}`}
+                                  fill
+                                  unoptimized
+                                  className="object-cover"
+                                />
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveImage(idx)}
+                                  title="Remove image"
+                                  aria-label="Remove image"
+                                  className="absolute top-1 right-1 w-5 h-5 rounded-full bg-stone-900/75 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+
+                                {isPrimary ? (
+                                  <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-[#C85A32] text-white text-[9px] font-bold shadow-xs">
+                                    Primary
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => handlePromoteImage(idx)}
+                                    title="Set as Primary"
+                                    className="absolute bottom-1 left-1 right-1 inline-flex items-center justify-center gap-0.5 px-1 py-0.5 rounded bg-stone-900/75 hover:bg-[#C85A32] text-white text-[9px] font-semibold transition-colors cursor-pointer"
+                                  >
+                                    <Star className="w-2.5 h-2.5" />
+                                    <span>Primary</span>
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
 
                     <div>

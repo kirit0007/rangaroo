@@ -4,16 +4,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { Coupon, Order, Product } from '@/types';
 import { products as initialProducts } from '@/data/products';
-import { createClient } from '@/lib/supabase/client';
-
-const getAuthHeaders = async () => {
-  const supabase = createClient();
-  const { data: { session } } = await supabase.auth.getSession();
-  return {
-    'Content-Type': 'application/json',
-    ...(session?.access_token ? { 'Authorization': `Bearer ${session.access_token}` } : {})
-  };
-};
+import { getAdminAuthHeaders } from '@/lib/admin/useAdminSession';
 
 export interface SiteSettings {
   storeName: string;
@@ -41,7 +32,7 @@ interface AdminStore {
 
   fetchSiteSettings: () => Promise<void>;
   updateSiteSettings: (settings: Partial<SiteSettings>) => Promise<boolean>;
-  
+
   fetchCoupons: () => Promise<void>;
   addCoupon: (coupon: Coupon) => Promise<boolean>;
   removeCoupon: (code: string) => Promise<boolean>;
@@ -61,20 +52,20 @@ interface AdminStore {
 
 const defaultSettings: SiteSettings = {
   storeName: 'Rangaroo Store',
-  announcementText: '🎨 Free Express Shipping above ₹499! 🦘',
-  heroTitle: 'Where Little Hands Create Big Smiles',
-  heroSubtitle: 'Premium DIY Paint Kits for Kids — Plaster Figurines, Non-Toxic Colors & Beautiful Gift Packaging',
+  announcementText: 'Free shipping on orders above ₹499 across India',
+  heroTitle: 'Hand-poured plaster paint kits for kids',
+  heroSubtitle: 'Matte plaster figurines, washable non-toxic colors, and fine brushes packed in gift-ready boxes across India',
   contactPhone: '+91 87936 87379',
   contactEmail: 'hello@rangaroo.store',
   standardShippingRate: 50,
   freeShippingThreshold: 499,
-  footerTagline: '"Paint. Create. Imagine."',
-  footerDescription: 'Premium DIY Paint Kits for Kids. Sparking creativity and building fine motor skills one canvas at a time. Safe, non-toxic, and endlessly fun!',
-  contactLocation: 'India IN (Shipping Nationwide)',
+  footerTagline: 'Paint, create, imagine',
+  footerDescription: 'Hand-poured plaster figurine paint kits with washable non-toxic colors, packed in India for children ages 3 to 10.',
+  contactLocation: 'India, shipping nationwide',
   instagramHandle: 'ranga.roo',
   instagramUrl: 'https://www.instagram.com/ranga.roo/',
   whatsappNumber: '+91 87936 87379',
-  copyrightText: '© 2026 Rangaroo. Made with ❤️ in India.',
+  copyrightText: '© 2026 Rangaroo. Hand-poured in India.',
 };
 
 const defaultCoupons: Coupon[] = [
@@ -236,26 +227,31 @@ export const useAdminStore = create<AdminStore>()(
       },
 
       updateSiteSettings: async (settings) => {
-        const newSettings = { ...get().siteSettings, ...settings };
+        const previousSettings = get().siteSettings;
+        const newSettings = { ...previousSettings, ...settings };
         set({ siteSettings: newSettings });
 
         try {
           const res = await fetch('/api/settings', {
             method: 'POST',
-            headers: await getAuthHeaders(),
+            headers: await getAdminAuthHeaders(),
             body: JSON.stringify(settings),
           });
-          if (res.ok) {
-            const data = await res.json();
-            if (data.settings) {
-              set({ siteSettings: data.settings });
-            }
-            return true;
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            set({ siteSettings: previousSettings });
+            throw new Error(data.error || `Failed to update site settings (${res.status})`);
           }
-        } catch (err) {
+          if (data.settings) {
+            set({ siteSettings: data.settings });
+          }
+          return true;
+        } catch (err: unknown) {
+          set({ siteSettings: previousSettings });
+          const message = err instanceof Error ? err.message : 'Failed to sync site settings to backend';
           console.error('Failed to sync site settings to backend:', err);
+          throw new Error(message);
         }
-        return false;
       },
 
       fetchCoupons: async () => {
@@ -273,39 +269,49 @@ export const useAdminStore = create<AdminStore>()(
       },
 
       addCoupon: async (coupon) => {
-        const current = get().coupons;
-        const idx = current.findIndex(c => c.code.toUpperCase() === coupon.code.toUpperCase());
+        const previousCoupons = get().coupons;
+        const idx = previousCoupons.findIndex(c => c.code.toUpperCase() === coupon.code.toUpperCase());
         if (idx >= 0) {
-          const updated = [...current];
+          const updated = [...previousCoupons];
           updated[idx] = coupon;
           set({ coupons: updated });
         } else {
-          set({ coupons: [coupon, ...current] });
+          set({ coupons: [coupon, ...previousCoupons] });
         }
 
         try {
           const res = await fetch('/api/admin/coupons', {
             method: 'POST',
-            headers: await getAuthHeaders(),
+            headers: await getAdminAuthHeaders(),
             body: JSON.stringify(coupon),
           });
-          if (res.ok) {
-            const data = await res.json();
-            if (data.coupons) {
-              set({ coupons: data.coupons });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            if (res.status === 401 || res.status === 403) {
+              set({ coupons: previousCoupons });
+              throw new Error(data.error || 'Unauthorized: Admin privileges required');
             }
+            console.warn('Failed to sync coupon to backend:', res.status, data.error);
+            return false;
           }
-        } catch (err: any) {
+          if (data.coupons) {
+            set({ coupons: data.coupons });
+          }
+          return true;
+        } catch (err: unknown) {
+          if (err instanceof Error && err.message.toLowerCase().includes('unauthorized')) {
+            throw err;
+          }
           console.warn('Failed to sync coupon to backend:', err);
+          return false;
         }
-        return true;
       },
 
       removeCoupon: async (code) => {
         try {
           const res = await fetch(`/api/coupons?code=${encodeURIComponent(code)}`, {
             method: 'DELETE',
-            headers: await getAuthHeaders(),
+            headers: await getAdminAuthHeaders(),
           });
           const data = await res.json();
           if (res.ok) {
@@ -330,7 +336,8 @@ export const useAdminStore = create<AdminStore>()(
       fetchOrders: async () => {
         try {
           const res = await fetch('/api/admin/orders', {
-            headers: await getAuthHeaders(),
+            headers: await getAdminAuthHeaders(false),
+            cache: 'no-store',
           });
           if (res.ok) {
             const data = await res.json();
@@ -368,7 +375,7 @@ export const useAdminStore = create<AdminStore>()(
         try {
           await fetch('/api/admin/orders', {
             method: 'PATCH',
-            headers: await getAuthHeaders(),
+            headers: await getAdminAuthHeaders(),
             body: JSON.stringify({ orderId, status }),
           });
         } catch (err) {
@@ -379,8 +386,8 @@ export const useAdminStore = create<AdminStore>()(
       updateOrderTracking: async (orderId, status, trackingNumber, courierName) => {
         set((state) => ({
           orders: state.orders.map(o =>
-            (o.id === orderId || o.orderNumber === orderId) 
-              ? { ...o, status, trackingNumber, courierName } 
+            (o.id === orderId || o.orderNumber === orderId)
+              ? { ...o, status, trackingNumber, courierName }
               : o
           ),
         }));
@@ -388,7 +395,7 @@ export const useAdminStore = create<AdminStore>()(
         try {
           await fetch('/api/admin/orders', {
             method: 'PATCH',
-            headers: await getAuthHeaders(),
+            headers: await getAdminAuthHeaders(),
             body: JSON.stringify({ orderId, status, trackingNumber, courierName }),
           });
         } catch (err) {

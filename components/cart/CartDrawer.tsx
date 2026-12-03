@@ -194,7 +194,6 @@ export default function CartDrawer() {
                             fill
                             sizes="88px"
                             className="object-cover"
-                            unoptimized
                             onError={(e) => {
                               e.currentTarget.src = '/logo.png';
                             }}

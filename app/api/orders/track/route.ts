@@ -1,3 +1,4 @@
+import { validateIdentifier, getGuestTrackingHmacSecret } from '@/lib/security/validators';
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import crypto from 'crypto';
@@ -11,18 +12,7 @@ const PRIMARY_KEY_VERSION = process.env.GUEST_TRACKING_PRIMARY_KEY_VERSION || 'v
  * Invariant: Secrets are strictly server-side and never exposed to clients, DB rows, or logs.
  */
 function getHmacSecretForVersion(version: string): string {
-  const upper = version.toUpperCase();
-  const versionSecret = process.env[`GUEST_TRACKING_HMAC_SECRET_${upper}`];
-  if (versionSecret) {
-    return versionSecret;
-  }
-
-  const defaultSecret = process.env.GUEST_TRACKING_HMAC_SECRET;
-  if (defaultSecret) {
-    return defaultSecret;
-  }
-
-  return 'rangaroo-default-dev-hmac-secret-v1';
+  return getGuestTrackingHmacSecret(version);
 }
 
 /**
@@ -107,6 +97,10 @@ export async function GET(request: NextRequest) {
     }
 
     // 2. Query order by order_number or id
+    const parsedOrderNum = validateIdentifier(orderNumber);
+    if (!parsedOrderNum.valid) {
+      return NextResponse.json({ error: 'ORDER_NOT_FOUND', message: 'Order not found or tracking link is invalid' }, { status: 404 });
+    }
     const { data: order, error: orderErr } = await supabase
       .from('orders')
       .select(`
@@ -132,7 +126,7 @@ export async function GET(request: NextRequest) {
         tracking_token_revoked_at,
         created_at
       `)
-      .or(`order_number.eq.${orderNumber},id.eq.${orderNumber}`)
+      .eq(validateIdentifier(orderNumber).isUuid ? 'id' : 'order_number', validateIdentifier(orderNumber).value)
       .single();
 
     // 3. Cryptographic Token Verification

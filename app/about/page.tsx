@@ -53,8 +53,7 @@ export default function AboutPage() {
                   src="/rangoo.png" 
                   alt="Rangoo Mascot" 
                   fill 
-                  className="object-contain p-4" 
-                  unoptimized
+                  className="object-contain p-4"
                 />
               </div>
             </div>

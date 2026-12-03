@@ -102,20 +102,39 @@ function ProfileContent() {
     toast.success('Personal details updated successfully!');
   };
 
-  const handleChangePassword = (e: React.FormEvent) => {
+  const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newPassword !== confirmPassword) {
       toast.error('New passwords do not match!');
       return;
     }
-    if (newPassword.length < 6) {
-      toast.error('Password must be at least 6 characters long');
+    if (newPassword.length < 8) {
+      toast.error('Password must be at least 8 characters long');
       return;
     }
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-    toast.success('Password updated successfully!');
+    try {
+      const { createClient } = await import('@/lib/supabase/client');
+      const supabase = createClient();
+      const { error: signInErr } = await supabase.auth.signInWithPassword({
+        email: user?.email || '',
+        password: currentPassword,
+      });
+      if (signInErr) {
+        toast.error('Current password is incorrect');
+        return;
+      }
+      const { error: updateErr } = await supabase.auth.updateUser({ password: newPassword });
+      if (updateErr) {
+        toast.error(updateErr.message || 'Failed to update password');
+        return;
+      }
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      toast.success('Password updated successfully!');
+    } catch {
+      toast.error('Unable to update password right now.');
+    }
   };
 
   const handleSaveAddress = (e: React.FormEvent) => {
@@ -367,9 +386,8 @@ function ProfileContent() {
                       </div>
                     </div>
                     <button 
-                      onClick={() => {
-                        setTwoFactorEnabled(!twoFactorEnabled);
-                        toast.success(twoFactorEnabled ? '2FA Disabled' : '2FA Enabled');
+                      disabled title="2FA enrollment coming soon" onClick={() => {
+                        toast('Two-factor authentication enrollment is coming soon.');
                       }}
                       className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
                         twoFactorEnabled ? 'bg-emerald-500 text-white' : 'bg-gray-200 text-gray-700'

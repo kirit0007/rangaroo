@@ -13,10 +13,17 @@ export interface AdminSessionUser {
   isActive: boolean;
 }
 
+export interface UnverifiedAuthUser {
+  id: string;
+  email: string;
+}
+
 interface AdminSessionStore {
   user: AdminSessionUser | null;
   isLoading: boolean;
   activeRoleOverride: AdminRole | null;
+  serverAuthError: string | null;
+  unverifiedAuthUser: UnverifiedAuthUser | null;
   setUser: (user: AdminSessionUser | null) => void;
   setRoleOverride: (role: AdminRole | null) => void;
   fetchAdminSession: () => Promise<void>;
@@ -33,102 +40,260 @@ const DEFAULT_SUPER_ADMIN: AdminSessionUser = {
   isActive: true,
 };
 
+function syncAdminRoleCookie(role: AdminRole | null) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (role) {
+      document.cookie = `rangaroo_admin_role=${role}; path=/; SameSite=Lax`;
+    } else {
+      document.cookie = 'rangaroo_admin_role=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+      if (window.location?.hostname) {
+        document.cookie = `rangaroo_admin_role=; domain=${window.location.hostname}; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+      }
+    }
+  } catch {
+    // Ignore cookie errors in restricted environments
+  }
+}
+
+let sessionEpoch = 0;
+
+/**
+ * Returns authoritative auth headers for admin API calls.
+ * Attaches Supabase Bearer token when a browser session exists, plus x-admin-role
+ * when an RBAC role simulation override is active.
+ */
+export async function getAdminAuthHeaders(isJson: boolean = true): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {};
+  if (isJson) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  try {
+    const supabase = createClient();
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.access_token) {
+      headers['Authorization'] = `Bearer ${session.access_token}`;
+    }
+  } catch {
+    // Ignore client session errors
+  }
+
+  const activeRoleOverride = useAdminSession.getState().activeRoleOverride;
+  if (activeRoleOverride) {
+    headers['x-admin-role'] = activeRoleOverride;
+  }
+
+  return headers;
+}
+
 export const useAdminSession = create<AdminSessionStore>()(
   persist(
     (set, get) => ({
-      user: DEFAULT_SUPER_ADMIN,
-      isLoading: false,
+      user: null,
+      isLoading: true,
       activeRoleOverride: null,
+      serverAuthError: null,
+      unverifiedAuthUser: null,
 
       setUser: (user) => {
-        if (user && typeof window !== 'undefined') {
-          try {
-            document.cookie = `rangaroo_admin_role=${user.role}; path=/; SameSite=Lax`;
-          } catch {}
+        sessionEpoch += 1;
+        if (process.env.NODE_ENV !== 'production' && user) {
+          syncAdminRoleCookie(get().activeRoleOverride || user.role);
+        } else {
+          syncAdminRoleCookie(null);
         }
-        set({ user });
+        set({
+          user,
+          serverAuthError: null,
+          unverifiedAuthUser: null,
+        });
       },
+
       setRoleOverride: (role) => {
-        if (role && typeof window !== 'undefined') {
-          try {
-            document.cookie = `rangaroo_admin_role=${role}; path=/; SameSite=Lax`;
-          } catch {}
+        const current = get().user;
+        if (!current || current.role !== 'SUPER_ADMIN') {
+          set({ activeRoleOverride: null });
+          return;
         }
         set({ activeRoleOverride: role });
       },
 
       effectiveRole: () => {
         const { user, activeRoleOverride } = get();
-        return activeRoleOverride || user?.role || 'SUPER_ADMIN';
+        if (!user || !user.isActive) return 'SUPPORT_AGENT';
+        return user.role === 'SUPER_ADMIN' && activeRoleOverride ? activeRoleOverride : user.role;
       },
 
       hasPermission: (permission: AdminPermission) => {
+        const { user } = get();
+        if (!user || !user.isActive) return false;
         const role = get().effectiveRole();
         return checkRolePermission(role, permission);
       },
 
       fetchAdminSession: async () => {
+        const startEpoch = sessionEpoch;
+        set({ isLoading: true });
         try {
-          const supabase = createClient();
-          const { data: { user } } = await supabase.auth.getUser();
-
-          if (user) {
-            // Check public.admin_users for authoritative role
-            const { data: adminRecord } = await supabase
-              .from('admin_users')
-              .select('id, email, full_name, role, is_active')
-              .eq('id', user.id)
-              .maybeSingle();
-
-            if (adminRecord && adminRecord.is_active) {
-              set({
-                user: {
-                  id: adminRecord.id,
-                  email: adminRecord.email,
-                  fullName: adminRecord.full_name || 'Admin User',
-                  role: adminRecord.role as AdminRole,
-                  isActive: adminRecord.is_active,
-                },
-                isLoading: false,
-              });
-              return;
-            }
-
-            // Fallback for user metadata role
-            const isMetaAdmin = user.user_metadata?.role === 'admin' || user.app_metadata?.role === 'admin';
-            if (isMetaAdmin) {
-              set({
-                user: {
-                  id: user.id,
-                  email: user.email || 'admin@rangaroo.store',
-                  fullName: user.user_metadata?.full_name || 'Admin User',
-                  role: (user.user_metadata?.admin_role as AdminRole) || 'SUPER_ADMIN',
-                  isActive: true,
-                },
-                isLoading: false,
-              });
-              return;
-            }
+          let hasSupabaseSession = false;
+          try {
+            const supabase = createClient();
+            const { data: { session } } = await supabase.auth.getSession();
+            hasSupabaseSession = Boolean(session?.access_token);
+          } catch {
+            hasSupabaseSession = false;
           }
 
-          set({ isLoading: false });
+          const currentUser = get().user;
+          const currentOverride = get().activeRoleOverride;
+
+          // If explicitly signed out (user === null) with no Supabase session, do not resurrect via dev_test_fallback
+          if (!hasSupabaseSession && !currentUser) {
+            syncAdminRoleCookie(null);
+            if (startEpoch === sessionEpoch) {
+              set({
+                user: null,
+                activeRoleOverride: null,
+                serverAuthError: null,
+                unverifiedAuthUser: null,
+                isLoading: false,
+              });
+            }
+            return;
+          }
+
+          // Never auto-set privileged cookies in production
+          if (process.env.NODE_ENV !== 'production' && !hasSupabaseSession && currentUser?.id === DEFAULT_SUPER_ADMIN.id) {
+            syncAdminRoleCookie(currentOverride || currentUser.role);
+          }
+
+          const headers = await getAdminAuthHeaders(false);
+          const res = await fetch('/api/admin/session', {
+            headers,
+            cache: 'no-store',
+          });
+
+          if (startEpoch !== sessionEpoch) {
+            return;
+          }
+
+          if (!res.ok) {
+            set({ isLoading: false });
+            return;
+          }
+
+          const data = await res.json();
+          if (startEpoch !== sessionEpoch) {
+            return;
+          }
+
+          if (data.authorized && data.admin) {
+            if (data.reason === 'dev_test_fallback' && !get().user) {
+              syncAdminRoleCookie(null);
+              set({
+                user: null,
+                activeRoleOverride: null,
+                serverAuthError: null,
+                unverifiedAuthUser: null,
+                isLoading: false,
+              });
+              return;
+            }
+
+            const resolvedAdmin: AdminSessionUser = {
+              id: data.admin.id,
+              email: data.admin.email,
+              fullName: data.admin.fullName || data.admin.full_name || 'Admin User',
+              role: data.admin.role as AdminRole,
+              isActive: data.admin.isActive ?? data.admin.is_active ?? true,
+            };
+
+            if (!hasSupabaseSession) {
+              syncAdminRoleCookie(currentOverride || resolvedAdmin.role);
+            }
+
+            set({
+              user: resolvedAdmin,
+              serverAuthError: null,
+              unverifiedAuthUser: null,
+              isLoading: false,
+            });
+            return;
+          }
+
+          // Server rejected authorization
+          syncAdminRoleCookie(null);
+
+          if (data.reason === 'deactivated' && data.authUser) {
+            set({
+              user: {
+                id: data.authUser.id,
+                email: data.authUser.email || '',
+                fullName: data.authUser.email || 'Admin User',
+                role: 'SUPPORT_AGENT',
+                isActive: false,
+              },
+              activeRoleOverride: null,
+              serverAuthError: 'Your administrator account has been deactivated in public.admin_users.',
+              unverifiedAuthUser: data.authUser,
+              isLoading: false,
+            });
+            return;
+          }
+
+          if (data.authUser) {
+            set({
+              user: null,
+              activeRoleOverride: null,
+              serverAuthError: `Signed in as ${data.authUser.email || data.authUser.id}, but this account is not registered as an active administrator in public.admin_users.`,
+              unverifiedAuthUser: data.authUser,
+              isLoading: false,
+            });
+            return;
+          }
+
+          set({
+            user: null,
+            activeRoleOverride: null,
+            serverAuthError: null,
+            unverifiedAuthUser: null,
+            isLoading: false,
+          });
         } catch {
-          set({ isLoading: false });
+          if (startEpoch === sessionEpoch) {
+            set({ isLoading: false });
+          }
         }
       },
 
       signOut: async () => {
+        sessionEpoch += 1;
+        syncAdminRoleCookie(null);
+        if (typeof window !== 'undefined') {
+          document.cookie = 'rangaroo_user=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+          if (window.location?.hostname) {
+            document.cookie = `rangaroo_user=; domain=${window.location.hostname}; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+          }
+          try {
+            window.localStorage.removeItem('rangaroo-admin-session');
+          } catch {
+            // Ignore storage errors
+          }
+        }
+        set({
+          user: null,
+          activeRoleOverride: null,
+          serverAuthError: null,
+          unverifiedAuthUser: null,
+          isLoading: false,
+        });
+
         try {
           const supabase = createClient();
           await supabase.auth.signOut();
         } catch (e) {
           console.error('Error during admin sign out:', e);
-        } finally {
-          if (typeof window !== 'undefined') {
-            document.cookie = 'rangaroo_user=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
-            document.cookie = 'rangaroo_admin_role=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
-          }
-          set({ user: null, activeRoleOverride: null, isLoading: false });
         }
       },
     }),

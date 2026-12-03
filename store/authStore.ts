@@ -66,7 +66,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
 
       if (data?.user) {
         const isAdmin =
-          data.user.user_metadata?.role === 'admin' ||
+          data.user.app_metadata?.role === 'admin' ||
           data.user.app_metadata?.role === 'admin';
 
         const userRole: 'customer' | 'admin' = isAdmin ? 'admin' : 'customer';
@@ -179,7 +179,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
 
       if (data?.user && !error) {
         const userRole: 'customer' | 'admin' =
-          data.user.user_metadata?.role === 'admin' || data.user.app_metadata?.role === 'admin'
+          data.user.app_metadata?.role === 'admin' || data.user.app_metadata?.role === 'admin'
             ? 'admin'
             : 'customer';
 

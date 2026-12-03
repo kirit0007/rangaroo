@@ -8,6 +8,20 @@ import ProductCard from '@/components/product/ProductCard';
 import { ChevronDown, PackageX } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 
+const CATEGORY_SLUG_MAP: Record<string, string> = {
+  'mini-paint-kit': 'Mini Kit',
+  'mini-kit': 'Mini Kit',
+  'fun-paint-kit': 'Fun Kit',
+  'fun-kit': 'Fun Kit',
+  'creative-paint-kit': 'Creative Kit',
+  'creative-kit': 'Creative Kit',
+  'signature-collection': 'Signature',
+  'signature': 'Signature',
+  'return-gifts': 'Return Gifts',
+  'return-gift-kits': 'Return Gifts',
+  'festival-special': 'Festival Special',
+};
+
 const CATEGORIES = ['All', 'Mini Kit', 'Fun Kit', 'Creative Kit', 'Signature', 'Return Gifts', 'Festival Special'];
 const SORT_OPTIONS = [
   { label: 'Default', value: 'default' },
@@ -95,7 +109,7 @@ function ProductsContent() {
 
             <div className="flex items-center gap-2 min-w-max">
               <span className="text-xs font-extrabold uppercase tracking-wider text-gray-500 mr-1">Age Group:</span>
-              {['All', '3-5', '5+', '8+'].map((age) => (
+              {['All', '5+', '6+'].map((age) => (
                 <button
                   key={age}
                   onClick={() => setActiveAge(age)}
@@ -178,7 +192,7 @@ function ProductsContent() {
               We couldn&apos;t find any kits matching your current filter. Try selecting a different category.
             </p>
             <button 
-              onClick={() => setActiveCategory('All')}
+              onClick={() => { setActiveCategory('All'); setActiveAge('All'); setSortBy('default'); }}
               className="px-6 py-3 bg-orange-500 text-white rounded-xl font-medium hover:bg-orange-600 transition-colors"
             >
               Clear Filters

@@ -1,4 +1,6 @@
 import { createServerClient } from '@/lib/supabase/server';
+import { createServerClient as createSupabaseSSRClient } from '@supabase/ssr';
+import type { User } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
 
 export type AdminRole =
@@ -121,89 +123,185 @@ const ROLE_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
 };
 
 /**
+ * Resolves the authenticated Supabase Auth user from either an Authorization Bearer
+ * token or reassembled @supabase/ssr request cookies (supporting chunked `.0`, `.1` cookies).
+ */
+export async function getAuthenticatedSupabaseUser(request: NextRequest): Promise<User | null> {
+  try {
+    const authHeader = request.headers.get('authorization');
+
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.slice('Bearer '.length).trim();
+      if (!token || token === 'undefined' || token === 'null') {
+        return null;
+      }
+      const supabase = createServerClient();
+      const { data: { user }, error } = await supabase.auth.getUser(token);
+      return user && !error ? user : null;
+    }
+
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!supabaseUrl || !supabaseAnonKey) {
+      return null;
+    }
+
+    const supabaseSSR = createSupabaseSSRClient(supabaseUrl, supabaseAnonKey, {
+      cookies: {
+        getAll() {
+          return request.cookies ? request.cookies.getAll() : [];
+        },
+        setAll() {
+          // Read-only cookie verification inside API route handlers
+        },
+      },
+    });
+
+    const { data: { user }, error } = await supabaseSSR.auth.getUser();
+    return user && !error ? user : null;
+  } catch {
+    return null;
+  }
+}
+
+function isEmailInAdminAllowlist(email?: string): boolean {
+  if (!email) return false;
+  const allowlist = (process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+  return allowlist.includes(email.trim().toLowerCase());
+}
+
+/**
  * Validates if an authenticated request belongs to an active administrator
  * in the authoritative public.admin_users database table.
  *
  * CRITICAL SECURITY INVARIANT:
- * Never trusts user_metadata (which is client-editable in Supabase).
+ * Never trusts client-editable user_metadata on the server.
  * Checks the database record directly to ensure immediate revocation on deactivation.
  */
 export async function getAuthoritativeAdminUser(request: NextRequest): Promise<AdminUserRecord | null> {
   try {
-    const authHeader = request.headers.get('authorization');
     const supabase = createServerClient();
+    const authUser = await getAuthenticatedSupabaseUser(request);
 
-    let userId: string | null = null;
+    // Strictly forbid unauthenticated dev/test fallback in production
+    const isDevOrTest =
+      process.env.NODE_ENV !== 'production' &&
+      (process.env.ALLOW_DEV_ADMIN_FALLBACK === 'true' || process.env.PLAYWRIGHT_TEST === '1');
+    const headerAdminId = isDevOrTest ? request.headers.get('x-admin-id') : null;
+    const headerAdminRole = isDevOrTest ? (request.headers.get('x-admin-role') as AdminRole | null) : null;
+    const cookieAdminRole = isDevOrTest
+      ? (request.cookies?.get('rangaroo_admin_role')?.value as AdminRole | undefined)
+      : undefined;
 
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.replace('Bearer ', '');
-      const { data: { user }, error } = await supabase.auth.getUser(token);
-      if (user && !error) {
-        userId = user.id;
+    if (authUser) {
+      const userId = authUser.id;
+      const userEmail = authUser.email?.trim() || '';
+
+      // (a) Authoritative lookup by UUID in public.admin_users (no fallback if deactivated)
+      const { data: byIdRecord } = await supabase
+        .from('admin_users')
+        .select('id, email, full_name, role, is_active, created_at')
+        .eq('id', userId)
+        .maybeSingle();
+
+      if (byIdRecord) {
+        if (!byIdRecord.is_active) {
+          return null;
+        }
+        const resolved = byIdRecord as AdminUserRecord;
+        // Allow a verified SUPER_ADMIN to simulate a lower role via x-admin-role header
+        if (resolved.role === 'SUPER_ADMIN' && headerAdminRole && ROLE_PERMISSIONS[headerAdminRole]) {
+          return { ...resolved, role: headerAdminRole };
+        }
+        return resolved;
       }
-    } else {
-      // Check cookies for Supabase SSR tokens
-      const cookies = request.cookies ? request.cookies.getAll() : [];
-      for (const cookie of cookies) {
-        if (cookie.name.includes('auth-token') || cookie.name.includes('access-token')) {
-          try {
-            let token = cookie.value;
-            if (token.startsWith('base64-')) {
-              const decoded = Buffer.from(token.replace('base64-', ''), 'base64').toString('utf8');
-              const parsed = JSON.parse(decoded);
-              token = Array.isArray(parsed) ? parsed[0] : (parsed.access_token || token);
-            } else if (token.startsWith('[')) {
-              const parsed = JSON.parse(token);
-              token = parsed[0];
-            } else if (token.startsWith('{')) {
-              const parsed = JSON.parse(token);
-              token = parsed.access_token || token;
-            }
-            if (token && typeof token === 'string') {
-              const { data: { user }, error } = await supabase.auth.getUser(token);
-              if (user && !error) {
-                userId = user.id;
-                break;
-              }
-            }
-          } catch {
-            // Ignore cookie parse error
+
+      // (b) Fallback lookup by case-insensitive email in public.admin_users
+      if (userEmail) {
+        const escapedEmail = userEmail.replace(/[\\%_]/g, '\\$&');
+        const { data: byEmailRecord } = await supabase
+          .from('admin_users')
+          .select('id, email, full_name, role, is_active, created_at')
+          .ilike('email', escapedEmail)
+          .limit(1)
+          .maybeSingle();
+
+        if (byEmailRecord && byEmailRecord.email.toLowerCase() === userEmail.toLowerCase()) {
+          if (!byEmailRecord.is_active) {
+            return null;
           }
+          const resolved = byEmailRecord as AdminUserRecord;
+          if (resolved.role === 'SUPER_ADMIN' && headerAdminRole && ROLE_PERMISSIONS[headerAdminRole]) {
+            return { ...resolved, role: headerAdminRole };
+          }
+          return resolved;
         }
       }
 
-      if (!userId) {
-        const { data: { user }, error } = await supabase.auth.getUser();
-        if (user && !error) {
-          userId = user.id;
-        }
+      // (c) Server-only app_metadata.role === 'admin' or ADMIN_EMAILS allowlist (never user_metadata)
+      const isAppMetaAdmin = authUser.app_metadata?.role === 'admin';
+      if (isAppMetaAdmin || isEmailInAdminAllowlist(userEmail)) {
+        const effectiveRole: AdminRole =
+          headerAdminRole && ROLE_PERMISSIONS[headerAdminRole] ? headerAdminRole : 'SUPER_ADMIN';
+        return {
+          id: userId,
+          email: userEmail || 'admin@rangaroo.store',
+          full_name:
+            (typeof authUser.user_metadata?.full_name === 'string' && authUser.user_metadata.full_name) ||
+            (typeof authUser.user_metadata?.name === 'string' && authUser.user_metadata.name) ||
+            userEmail.split('@')[0] ||
+            'Super Admin',
+          role: effectiveRole,
+          is_active: true,
+          created_at: authUser.created_at || new Date().toISOString(),
+        };
       }
+
+      // Signed-in Supabase user is not an authorized admin
+      return null;
     }
 
-    // Support test / dev header overrides for multi-role verification
-    const headerAdminId = request.headers.get('x-admin-id');
-    const headerAdminRole = request.headers.get('x-admin-role') as AdminRole | null;
-    const cookieAdminRole = request.cookies?.get('rangaroo_admin_role')?.value as AdminRole | undefined;
-    const isDevOrTest =
-      process.env.NODE_ENV !== 'production' ||
-      process.env.PLAYWRIGHT_TEST === '1' ||
-      Boolean(cookieAdminRole) ||
-      Boolean(headerAdminRole);
-
-    if (!userId && isDevOrTest) {
-      const effectiveRole = headerAdminRole || cookieAdminRole || 'SUPER_ADMIN';
-
+    // (d) Dev / Playwright test fallback when no real Supabase user is signed in
+    if (isDevOrTest) {
       if (headerAdminId) {
-        userId = headerAdminId;
-      } else if (effectiveRole && ROLE_PERMISSIONS[effectiveRole]) {
-        // Query public.admin_users for existing role or provide authenticated test persona
+        const { data: adminRecord } = await supabase
+          .from('admin_users')
+          .select('id, email, full_name, role, is_active, created_at')
+          .eq('id', headerAdminId)
+          .maybeSingle();
+
+        if (adminRecord) {
+          if (!adminRecord.is_active) {
+            return null;
+          }
+          return adminRecord as AdminUserRecord;
+        }
+
+        if (headerAdminRole && ROLE_PERMISSIONS[headerAdminRole]) {
+          return {
+            id: headerAdminId,
+            email: `${headerAdminRole.toLowerCase()}@rangaroo.store`,
+            full_name: `${headerAdminRole} User`,
+            role: headerAdminRole,
+            is_active: true,
+            created_at: new Date().toISOString(),
+          };
+        }
+        return null;
+      }
+
+      const effectiveRole = headerAdminRole || cookieAdminRole;
+      if (effectiveRole && ROLE_PERMISSIONS[effectiveRole]) {
         const { data: roleAdmin } = await supabase
           .from('admin_users')
           .select('id, email, full_name, role, is_active, created_at')
           .eq('role', effectiveRole)
           .eq('is_active', true)
           .limit(1)
-          .single();
+          .maybeSingle();
 
         if (roleAdmin) {
           return roleAdmin as AdminUserRecord;
@@ -220,34 +318,7 @@ export async function getAuthoritativeAdminUser(request: NextRequest): Promise<A
       }
     }
 
-    if (!userId) {
-      return null;
-    }
-
-    // Direct lookup in authoritative admin_users table
-    const { data: adminRecord, error: dbError } = await supabase
-      .from('admin_users')
-      .select('id, email, full_name, role, is_active, created_at')
-      .eq('id', userId)
-      .eq('is_active', true)
-      .single();
-
-    if (dbError || !adminRecord) {
-      // In dev/test mode with explicit header, fallback if DB table not yet populated
-      if (isDevOrTest && headerAdminRole && ROLE_PERMISSIONS[headerAdminRole]) {
-        return {
-          id: userId,
-          email: `${headerAdminRole.toLowerCase()}@rangaroo.store`,
-          full_name: `${headerAdminRole} User`,
-          role: headerAdminRole,
-          is_active: true,
-          created_at: new Date().toISOString(),
-        };
-      }
-      return null;
-    }
-
-    return adminRecord as AdminUserRecord;
+    return null;
   } catch {
     return null;
   }
@@ -372,4 +443,3 @@ export function maskCustomerPII<T extends { customer_email?: string; customer_ph
 
   return masked;
 }
-

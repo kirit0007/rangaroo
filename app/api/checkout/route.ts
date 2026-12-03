@@ -1,3 +1,4 @@
+import { getGuestTrackingHmacSecret, PRIMARY_GUEST_TRACKING_KEY_VERSION } from '@/lib/security/validators';
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { getAuthenticatedUser } from '@/lib/auth/serverAuth';
@@ -110,9 +111,9 @@ export async function POST(request: NextRequest) {
     if (isGuest) {
       // 256 bits of high entropy
       rawGuestToken = crypto.randomBytes(32).toString('hex');
-      const hmacSecret = process.env.GUEST_TRACKING_HMAC_SECRET_V1 || process.env.GUEST_TRACKING_HMAC_SECRET || 'rangaroo-default-dev-hmac-secret-v1';
+      const hmacSecret = getGuestTrackingHmacSecret(PRIMARY_GUEST_TRACKING_KEY_VERSION);
       const hmacDigest = crypto.createHmac('sha256', hmacSecret).update(rawGuestToken).digest('hex');
-      versionedTrackingHash = `v1:${hmacDigest}`;
+      versionedTrackingHash = `${PRIMARY_GUEST_TRACKING_KEY_VERSION}:${hmacDigest}`;
       trackingExpiresAt = new Date(Date.now() + 30 * 86400000).toISOString();
     }
 
@@ -204,12 +205,21 @@ export async function POST(request: NextRequest) {
 
       // Update persisted order with authoritative coupon discount and recalculated total
       const updatedTotal = Math.max(1, subtotal + shippingFee + giftWrapFee + taxAmount - discountAmount);
-      await supabase.from('orders').update({
+      const { error: couponUpdateErr } = await supabase.from('orders').update({
         discount_amount: discountAmount,
         coupon_code: validatedCouponCode,
         total: updatedTotal,
         total_amount: updatedTotal,
       }).eq('id', orderId);
+      if (couponUpdateErr) {
+        await supabase.rpc('release_coupon_usage', { p_order_id: orderId });
+        await supabase.rpc('cancel_order_and_restore_inventory', {
+          p_order_id: orderId,
+          p_reason: 'Failed to persist coupon discount on order',
+        });
+        await supabase.from('orders').delete().eq('id', orderId);
+        return NextResponse.json({ error: 'Failed to apply coupon to order' }, { status: 500 });
+      }
     }
 
     const finalTotal = Math.max(1, subtotal + shippingFee + giftWrapFee + taxAmount - discountAmount);
@@ -250,11 +260,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to initiate payment gateway order' }, { status: 500 });
     }
 
-    // Step 9: Bind Razorpay order ID to persisted order
-    await supabase.from('orders').update({
+    // Step 9: Bind Razorpay order ID to persisted order (check error to prevent orphaned payments)
+    const { error: bindErr } = await supabase.from('orders').update({
       razorpay_order_id: razorpayOrder.id,
       updated_at: new Date().toISOString(),
     }).eq('id', orderId);
+    if (bindErr) {
+      console.error('[Checkout] Failed to bind razorpay_order_id:', bindErr);
+      if (validatedCouponCode) {
+        await supabase.rpc('release_coupon_usage', { p_order_id: orderId });
+      }
+      await supabase.rpc('cancel_order_and_restore_inventory', {
+        p_order_id: orderId,
+        p_reason: 'Failed to bind payment gateway order ID',
+      });
+      await supabase.from('orders').delete().eq('id', orderId);
+      return NextResponse.json({ error: 'Failed to initialize payment session' }, { status: 500 });
+    }
 
     return NextResponse.json({
       success: true,

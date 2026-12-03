@@ -1,111 +1,152 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   History,
   Search,
-  Filter,
   Download,
-  Eye,
-  ShieldCheck,
-  Calendar,
-  User,
-  Sliders,
   X,
   FileCode,
-  ArrowRight,
-  Database,
+  RefreshCw,
+  ShieldAlert,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { AuditLogEntry } from '@/lib/admin/adminTypes';
+import { createClient } from '@/lib/supabase/client';
+
+interface AuditLogRow {
+  id: string;
+  adminId?: string;
+  adminEmail: string;
+  adminRole: string;
+  action: string;
+  resourceType: string;
+  resourceId: string;
+  changes?: Record<string, unknown> | null;
+  ipAddress?: string;
+  userAgent?: string;
+  createdAt: string;
+}
+
+interface ApiAuditLogRecord {
+  id: string;
+  admin_id?: string;
+  adminId?: string;
+  admin_email?: string;
+  adminEmail?: string;
+  admin_role?: string;
+  adminRole?: string;
+  action: string;
+  resource_type?: string;
+  resourceType?: string;
+  resource_id?: string;
+  resourceId?: string;
+  changes?: Record<string, unknown> | null;
+  ip_address?: string;
+  ipAddress?: string;
+  user_agent?: string;
+  userAgent?: string;
+  created_at?: string;
+  createdAt?: string;
+}
+
+function mapAuditLogRecord(row: ApiAuditLogRecord): AuditLogRow {
+  return {
+    id: row.id,
+    adminId: row.admin_id || row.adminId,
+    adminEmail: row.admin_email || row.adminEmail || 'unknown@rangaroo.store',
+    adminRole: row.admin_role || row.adminRole || 'ADMIN',
+    action: row.action,
+    resourceType: row.resource_type || row.resourceType || 'system',
+    resourceId: row.resource_id || row.resourceId || '-',
+    changes: row.changes || null,
+    ipAddress: row.ip_address || row.ipAddress || undefined,
+    userAgent: row.user_agent || row.userAgent || undefined,
+    createdAt: row.created_at || row.createdAt || new Date().toISOString(),
+  };
+}
+
+function escapeCsvCell(value: string): string {
+  return `"${value.replace(/"/g, '""')}"`;
+}
+
+function getDiffStates(changes?: Record<string, unknown> | null): {
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
+} {
+  if (!changes || typeof changes !== 'object') {
+    return { before: {}, after: {} };
+  }
+  if ('before' in changes || 'after' in changes) {
+    return {
+      before: (changes.before as Record<string, unknown>) || {},
+      after: (changes.after as Record<string, unknown>) || {},
+    };
+  }
+  return {
+    before: {},
+    after: changes,
+  };
+}
 
 export default function AuditLogsAdminPage() {
-  const [logs, setLogs] = useState<AuditLogEntry[]>([
-    {
-      id: 'aud-1',
-      adminId: '00000000-0000-0000-0000-000000000001',
-      adminEmail: 'admin@rangaroo.store',
-      adminRole: 'SUPER_ADMIN',
-      action: 'inventory.adjust',
-      resourceType: 'product',
-      resourceId: 'kit-1',
-      changes: {
-        before: { stockQuantity: 15, physicalStock: 15 },
-        after: { stockQuantity: 40, physicalStock: 40, reason: 'Physical Count Audit' },
-      },
-      ipAddress: '103.21.244.12',
-      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
-      createdAt: new Date(Date.now() - 3600000 * 2).toISOString(),
-    },
-    {
-      id: 'aud-2',
-      adminId: '00000000-0000-0000-0000-000000000002',
-      adminEmail: 'ops@rangaroo.store',
-      adminRole: 'ORDER_MANAGER',
-      action: 'order.fulfill',
-      resourceType: 'order',
-      resourceId: 'ORD-2026-9021',
-      changes: {
-        before: { status: 'confirmed', courierName: null, trackingNumber: null },
-        after: { status: 'shipped', courierName: 'Delhivery Express', trackingNumber: 'AWB-89217392' },
-      },
-      ipAddress: '115.112.82.4',
-      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
-      createdAt: new Date(Date.now() - 3600000 * 5).toISOString(),
-    },
-    {
-      id: 'aud-3',
-      adminId: '00000000-0000-0000-0000-000000000001',
-      adminEmail: 'admin@rangaroo.store',
-      adminRole: 'SUPER_ADMIN',
-      action: 'staff.deactivate',
-      resourceType: 'admin_user',
-      resourceId: '00000000-0000-0000-0000-000000000005',
-      changes: {
-        before: { isActive: true, email: 'former.intern@rangaroo.store' },
-        after: { isActive: false, revokedAt: new Date().toISOString() },
-      },
-      ipAddress: '103.21.244.12',
-      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
-      createdAt: new Date(Date.now() - 3600000 * 18).toISOString(),
-    },
-    {
-      id: 'aud-4',
-      adminId: '00000000-0000-0000-0000-000000000003',
-      adminEmail: 'catalog@rangaroo.store',
-      adminRole: 'PRODUCT_MANAGER',
-      action: 'product.update',
-      resourceType: 'product',
-      resourceId: 'kit-2',
-      changes: {
-        before: { price: 299, compareAtPrice: 399 },
-        after: { price: 249, compareAtPrice: 349 },
-      },
-      ipAddress: '49.207.218.90',
-      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
-      createdAt: new Date(Date.now() - 86400000).toISOString(),
-    },
-    {
-      id: 'aud-5',
-      adminId: '00000000-0000-0000-0000-000000000001',
-      adminEmail: 'admin@rangaroo.store',
-      adminRole: 'SUPER_ADMIN',
-      action: 'settings.update',
-      resourceType: 'settings',
-      resourceId: 'site_settings',
-      changes: {
-        before: { freeShippingThreshold: 599 },
-        after: { freeShippingThreshold: 499 },
-      },
-      ipAddress: '103.21.244.12',
-      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
-      createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
-    },
-  ]);
-
+  const [logs, setLogs] = useState<AuditLogRow[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [resourceFilter, setResourceFilter] = useState('ALL');
-  const [selectedLog, setSelectedLog] = useState<AuditLogEntry | null>(null);
+  const [selectedLog, setSelectedLog] = useState<AuditLogRow | null>(null);
+
+  const fetchAuditLogs = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const supabase = createClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      const headers: HeadersInit = session?.access_token
+        ? { Authorization: `Bearer ${session.access_token}` }
+        : {};
+
+      const res = await fetch('/api/admin/audit-logs?limit=100', {
+        headers,
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        const message = data.error || 'Failed to load audit logs';
+        setLoadError(message);
+        if (res.status !== 403) {
+          toast.error(message);
+        }
+        setLogs([]);
+        return;
+      }
+
+      const rows: ApiAuditLogRecord[] = Array.isArray(data.logs) ? data.logs : [];
+      setLogs(rows.map(mapAuditLogRecord));
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Network error loading audit logs';
+      setLoadError(message);
+      toast.error(message);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchAuditLogs();
+  }, [fetchAuditLogs]);
+
+  const extraResourceTypes = useMemo(() => {
+    const standard = new Set(['product', 'order', 'admin_user', 'settings']);
+    const extras = new Set<string>();
+    logs.forEach((l) => {
+      if (l.resourceType && !standard.has(l.resourceType)) {
+        extras.add(l.resourceType);
+      }
+    });
+    return Array.from(extras).sort();
+  }, [logs]);
 
   const filteredLogs = useMemo(() => {
     return logs.filter((log) => {
@@ -126,14 +167,14 @@ export default function AuditLogsAdminPage() {
   const handleExportCSV = () => {
     const headers = ['Log ID', 'Timestamp', 'Admin Email', 'Role', 'Action', 'Resource Type', 'Resource ID', 'IP Address'];
     const rows = filteredLogs.map((l) => [
-      l.id,
-      `"${new Date(l.createdAt).toLocaleString()}"`,
-      l.adminEmail,
-      l.adminRole,
-      l.action,
-      l.resourceType,
-      l.resourceId,
-      l.ipAddress || '',
+      escapeCsvCell(l.id),
+      escapeCsvCell(new Date(l.createdAt).toLocaleString()),
+      escapeCsvCell(l.adminEmail),
+      escapeCsvCell(l.adminRole),
+      escapeCsvCell(l.action),
+      escapeCsvCell(l.resourceType),
+      escapeCsvCell(l.resourceId),
+      escapeCsvCell(l.ipAddress || ''),
     ]);
 
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
@@ -147,6 +188,8 @@ export default function AuditLogsAdminPage() {
 
     toast.success('Audit log export generated successfully!');
   };
+
+  const diffStates = selectedLog ? getDiffStates(selectedLog.changes) : { before: {}, after: {} };
 
   return (
     <div className="space-y-6 font-body">
@@ -163,6 +206,16 @@ export default function AuditLogsAdminPage() {
 
         <div className="flex items-center space-x-2 shrink-0">
           <button
+            type="button"
+            onClick={fetchAuditLogs}
+            disabled={isLoading}
+            className="inline-flex items-center space-x-1.5 px-3.5 py-2 bg-white hover:bg-stone-50 text-stone-700 border border-stone-200 rounded-xl text-xs font-semibold transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </button>
+          <button
+            type="button"
             onClick={handleExportCSV}
             className="inline-flex items-center space-x-1.5 px-3.5 py-2 bg-white hover:bg-stone-50 text-stone-700 border border-stone-200 rounded-xl text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
           >
@@ -197,6 +250,11 @@ export default function AuditLogsAdminPage() {
             <option value="order">Order Processing</option>
             <option value="admin_user">Staff Administration</option>
             <option value="settings">Store Configuration</option>
+            {extraResourceTypes.map((type) => (
+              <option key={type} value={type}>
+                {type.replace(/_/g, ' ')}
+              </option>
+            ))}
           </select>
         </div>
       </div>
@@ -216,67 +274,89 @@ export default function AuditLogsAdminPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
-              {filteredLogs.map((log) => {
-                return (
-                  <tr key={log.id} className="hover:bg-[#FAF5EE]/40 transition-colors">
-                    {/* Timestamp */}
-                    <td className="px-4 py-3.5 text-stone-500 font-mono whitespace-nowrap">
-                      {new Date(log.createdAt).toLocaleString()}
-                    </td>
-
-                    {/* Admin Email & Role */}
-                    <td className="px-4 py-3.5">
-                      <div className="font-semibold text-stone-900">{log.adminEmail}</div>
-                      <div className="text-[10px] text-stone-400 font-mono">{log.adminRole}</div>
-                    </td>
-
-                    {/* Action Code */}
-                    <td className="px-4 py-3.5">
-                      <span className="inline-block px-2 py-0.5 rounded font-mono font-bold text-[11px] bg-stone-100 text-stone-800 border border-stone-200">
-                        {log.action}
-                      </span>
-                    </td>
-
-                    {/* Resource Type & ID */}
-                    <td className="px-4 py-3.5">
-                      <div className="font-medium text-stone-800 capitalize">
-                        {log.resourceType.replace('_', ' ')}
-                      </div>
-                      <div className="text-[10px] text-stone-400 font-mono truncate max-w-xs">
-                        ID: {log.resourceId}
-                      </div>
-                    </td>
-
-                    {/* IP Address */}
-                    <td className="px-4 py-3.5 font-mono text-stone-500 text-[11px]">
-                      {log.ipAddress || '127.0.0.1'}
-                    </td>
-
-                    {/* Diff Inspection */}
-                    <td className="px-4 py-3.5 text-right">
-                      {log.changes ? (
-                        <button
-                          onClick={() => setSelectedLog(log)}
-                          className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-semibold bg-[#FFF9F2] text-[#C85A32] border border-[#C85A32]/30 rounded-lg hover:bg-[#FAF5EE] transition-colors cursor-pointer"
-                        >
-                          <FileCode className="w-3.5 h-3.5" />
-                          <span>View Diff</span>
-                        </button>
-                      ) : (
-                        <span className="text-stone-300 text-[11px]">No changes</span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-
-              {filteredLogs.length === 0 && (
+              {isLoading ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-stone-400">
-                    <History className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                    <p className="font-medium text-sm">No audit entries matching filter</p>
+                    <RefreshCw className="w-6 h-6 mx-auto mb-2 animate-spin text-[#C85A32]" />
+                    <p className="font-medium text-sm text-stone-600">Loading security audit logs...</p>
                   </td>
                 </tr>
+              ) : loadError ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-stone-500">
+                    <ShieldAlert className="w-8 h-8 mx-auto mb-2 text-amber-600 opacity-80" />
+                    <p className="font-semibold text-sm text-stone-800">Unable to load audit logs</p>
+                    <p className="text-xs text-stone-500 mt-1">{loadError}</p>
+                  </td>
+                </tr>
+              ) : (
+                <>
+                  {filteredLogs.map((log) => (
+                    <tr key={log.id} className="hover:bg-[#FAF5EE]/40 transition-colors">
+                      {/* Timestamp */}
+                      <td className="px-4 py-3.5 text-stone-500 font-mono whitespace-nowrap" suppressHydrationWarning>
+                        {new Date(log.createdAt).toLocaleString()}
+                      </td>
+
+                      {/* Admin Email & Role */}
+                      <td className="px-4 py-3.5">
+                        <div className="font-semibold text-stone-900">{log.adminEmail}</div>
+                        <div className="text-[10px] text-stone-400 font-mono">{log.adminRole}</div>
+                      </td>
+
+                      {/* Action Code */}
+                      <td className="px-4 py-3.5">
+                        <span className="inline-block px-2 py-0.5 rounded font-mono font-bold text-[11px] bg-stone-100 text-stone-800 border border-stone-200">
+                          {log.action}
+                        </span>
+                      </td>
+
+                      {/* Resource Type & ID */}
+                      <td className="px-4 py-3.5">
+                        <div className="font-medium text-stone-800 capitalize">
+                          {log.resourceType.replace(/_/g, ' ')}
+                        </div>
+                        <div className="text-[10px] text-stone-400 font-mono truncate max-w-xs">
+                          ID: {log.resourceId}
+                        </div>
+                      </td>
+
+                      {/* IP Address */}
+                      <td className="px-4 py-3.5 font-mono text-stone-500 text-[11px]">
+                        {log.ipAddress || 'N/A'}
+                      </td>
+
+                      {/* Diff Inspection */}
+                      <td className="px-4 py-3.5 text-right">
+                        {log.changes ? (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedLog(log)}
+                            className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-semibold bg-[#FFF9F2] text-[#C85A32] border border-[#C85A32]/30 rounded-lg hover:bg-[#FAF5EE] transition-colors cursor-pointer"
+                          >
+                            <FileCode className="w-3.5 h-3.5" />
+                            <span>View Diff</span>
+                          </button>
+                        ) : (
+                          <span className="text-stone-300 text-[11px]">No changes</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+
+                  {filteredLogs.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-stone-400">
+                        <History className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                        <p className="font-medium text-sm text-stone-600">
+                          {logs.length === 0
+                            ? 'No audit log entries recorded in public.admin_audit_logs yet'
+                            : 'No audit entries matching filter'}
+                        </p>
+                      </td>
+                    </tr>
+                  )}
+                </>
               )}
             </tbody>
           </table>
@@ -297,7 +377,7 @@ export default function AuditLogsAdminPage() {
                   {selectedLog.action} on {selectedLog.resourceType} ({selectedLog.resourceId})
                 </p>
               </div>
-              <button onClick={() => setSelectedLog(null)} className="p-1 text-stone-400 hover:text-stone-700 rounded-lg">
+              <button type="button" onClick={() => setSelectedLog(null)} className="p-1 text-stone-400 hover:text-stone-700 rounded-lg">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -306,7 +386,7 @@ export default function AuditLogsAdminPage() {
               <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 text-stone-600 space-y-1">
                 <div>Actor: <strong className="text-stone-900">{selectedLog.adminEmail}</strong> ({selectedLog.adminRole})</div>
                 <div>Recorded: <strong className="text-stone-900">{new Date(selectedLog.createdAt).toLocaleString()}</strong></div>
-                <div>Network IP: <strong className="text-stone-900">{selectedLog.ipAddress}</strong></div>
+                <div>Network IP: <strong className="text-stone-900">{selectedLog.ipAddress || 'N/A'}</strong></div>
               </div>
 
               {/* Side by Side Diff Cards */}
@@ -317,7 +397,7 @@ export default function AuditLogsAdminPage() {
                     Previous State (Before)
                   </div>
                   <pre className="p-3 bg-white rounded-xl border border-red-100 text-[11px] text-stone-800 overflow-x-auto whitespace-pre-wrap">
-                    {JSON.stringify(selectedLog.changes?.before || {}, null, 2)}
+                    {JSON.stringify(diffStates.before, null, 2)}
                   </pre>
                 </div>
 
@@ -327,7 +407,7 @@ export default function AuditLogsAdminPage() {
                     Updated State (After)
                   </div>
                   <pre className="p-3 bg-white rounded-xl border border-emerald-100 text-[11px] text-stone-800 overflow-x-auto whitespace-pre-wrap">
-                    {JSON.stringify(selectedLog.changes?.after || {}, null, 2)}
+                    {JSON.stringify(diffStates.after, null, 2)}
                   </pre>
                 </div>
               </div>
@@ -335,6 +415,7 @@ export default function AuditLogsAdminPage() {
 
             <div className="p-4 bg-[#FAF5EE] border-t border-stone-100 flex items-center justify-end">
               <button
+                type="button"
                 onClick={() => setSelectedLog(null)}
                 className="px-4 py-2 bg-[#C85A32] text-white font-semibold rounded-xl text-xs hover:bg-[#B84B24]"
               >

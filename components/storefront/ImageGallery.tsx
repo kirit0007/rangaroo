@@ -49,7 +49,6 @@ export default function ImageGallery({
           priority
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 40vw"
           className="object-cover transition-transform duration-500 group-hover:scale-105"
-          unoptimized
           onError={() => setImgErrorMap((prev) => ({ ...prev, [activeIndex]: true }))}
         />
 
@@ -121,7 +120,6 @@ export default function ImageGallery({
                   fill
                   sizes="80px"
                   className="object-cover"
-                  unoptimized
                   onError={() => setImgErrorMap((prev) => ({ ...prev, [idx]: true }))}
                 />
               </button>
@@ -149,7 +147,6 @@ export default function ImageGallery({
                 alt={`${productName} zoomed preview`}
                 fill
                 className="object-contain p-4"
-                unoptimized
               />
               <button
                 type="button"

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
-import { isUserAdmin } from '@/lib/auth/serverAuth';
+import { requireAdminPermission } from '@/lib/admin/adminAuth';
 import { Product } from '@/types';
 
 export async function GET() {
@@ -30,7 +30,7 @@ export async function GET() {
         figureCount: Number(row.figure_count || 1),
         figureSize: row.figure_size || 'medium',
         weightGrams: Number(row.weight_grams || 250),
-        stockQuantity: Number(row.stock_quantity || 50),
+        stockQuantity: Math.max(0, Number(row.stock ?? row.stock_quantity ?? 0) - Number(row.reserved_quantity ?? 0)),
         isActive: row.is_active !== false,
         isFeatured: row.is_featured === true,
         tags: typeof row.tags === 'string' ? JSON.parse(row.tags) : (row.tags || []),
@@ -47,10 +47,8 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const isAdmin = await isUserAdmin(request);
-    if (!isAdmin) {
-      return NextResponse.json({ error: 'Unauthorized: Admin privileges required' }, { status: 403 });
-    }
+    const auth = await requireAdminPermission(request, 'products.manage');
+    if (auth.errorResponse) return auth.errorResponse;
 
     const body = await request.json();
     const { product } = body;
@@ -79,7 +77,7 @@ export async function POST(request: NextRequest) {
       figure_count: product.figureCount,
       figure_size: product.figureSize,
       weight_grams: product.weightGrams,
-      stock_quantity: product.stockQuantity,
+      stock: Math.max(0, Number(product.stockQuantity ?? 0)),
       is_active: product.isActive,
       is_featured: product.isFeatured,
       tags: JSON.stringify(product.tags),
@@ -98,10 +96,8 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    const isAdmin = await isUserAdmin(request);
-    if (!isAdmin) {
-      return NextResponse.json({ error: 'Unauthorized: Admin privileges required' }, { status: 403 });
-    }
+    const auth = await requireAdminPermission(request, 'products.manage');
+    if (auth.errorResponse) return auth.errorResponse;
 
     const { searchParams } = new URL(request.url);
     const productId = searchParams.get('id');
