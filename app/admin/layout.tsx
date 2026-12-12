@@ -5,6 +5,7 @@ import { Lock, ShieldAlert, LogIn, Copy, RefreshCw, LogOut } from 'lucide-react'
 import { useAdminSession } from '@/lib/admin/useAdminSession';
 import { useAuthStore } from '@/store/authStore';
 import { useAdminStore } from '@/store/adminStore';
+import { createClient } from '@/lib/supabase/client';
 import AdminSidebar from '@/components/admin/AdminSidebar';
 import AdminHeader from '@/components/admin/AdminHeader';
 import AdminCommandMenu from '@/components/admin/AdminCommandMenu';
@@ -33,6 +34,27 @@ export default function AdminLayout({
   useEffect(() => {
     useAdminSession.getState().fetchAdminSession();
   }, [authStoreUser?.id]);
+
+  // Re-validate immediately when Supabase auth state changes (Google OAuth / email sign-in / sign-out)
+  useEffect(() => {
+    let subscription: { unsubscribe: () => void } | null = null;
+    try {
+      const supabase = createClient();
+      const { data } = supabase.auth.onAuthStateChange((event) => {
+        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+          useAdminSession.getState().fetchAdminSession();
+        } else if (event === 'SIGNED_OUT') {
+          useAdminSession.getState().fetchAdminSession();
+        }
+      });
+      subscription = data.subscription;
+    } catch {
+      // Ignore client initialization errors
+    }
+    return () => {
+      subscription?.unsubscribe();
+    };
+  }, []);
 
   // Fetch public catalog/settings once
   useEffect(() => {

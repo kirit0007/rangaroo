@@ -148,29 +148,18 @@ export const useAdminSession = create<AdminSessionStore>()(
           const currentUser = get().user;
           const currentOverride = get().activeRoleOverride;
 
-          // If explicitly signed out (user === null) with no Supabase session, do not resurrect via dev_test_fallback
-          if (!hasSupabaseSession && !currentUser) {
-            syncAdminRoleCookie(null);
-            if (startEpoch === sessionEpoch) {
-              set({
-                user: null,
-                activeRoleOverride: null,
-                serverAuthError: null,
-                unverifiedAuthUser: null,
-                isLoading: false,
-              });
-            }
-            return;
-          }
-
           // Never auto-set privileged cookies in production
           if (process.env.NODE_ENV !== 'production' && !hasSupabaseSession && currentUser?.id === DEFAULT_SUPER_ADMIN.id) {
             syncAdminRoleCookie(currentOverride || currentUser.role);
           }
 
+          // Always query /api/admin/session with credentials: 'include' so the server
+          // can validate HttpOnly @supabase/ssr cookies even when browser getSession() is null.
+          // Bearer Authorization is attached only when session?.access_token is present.
           const headers = await getAdminAuthHeaders(false);
           const res = await fetch('/api/admin/session', {
             headers,
+            credentials: 'include',
             cache: 'no-store',
           });
 
