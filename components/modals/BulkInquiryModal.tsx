@@ -2,8 +2,9 @@
 
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Gift, Send, CheckCircle2, MessageCircle } from 'lucide-react';
+import { X, Send, CheckCircle2, MessageCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
+import RangooRive, { RangooTriggerEvent } from '@/components/mascot/RangooRive';
 
 interface BulkInquiryModalProps {
   isOpen: boolean;
@@ -17,15 +18,21 @@ export default function BulkInquiryModal({ isOpen, onClose }: BulkInquiryModalPr
   const [eventDate, setEventDate] = useState('');
   const [notes, setNotes] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [mascotEvent, setMascotEvent] = useState<{ event: RangooTriggerEvent; key: number }>({
+    event: null,
+    key: 0,
+  });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !phone) {
+      setMascotEvent((prev) => ({ event: 'error', key: prev.key + 1 }));
       toast.error('Please enter your name and phone number.');
       return;
     }
 
     setSubmitted(true);
+    setMascotEvent((prev) => ({ event: 'celebrate', key: prev.key + 1 }));
     toast.success('Inquiry received! Opening WhatsApp chat for instant quotation...');
 
     // Pre-fill WhatsApp message
@@ -74,9 +81,12 @@ ${notes ? `- Note: ${notes}` : ''}`;
             {/* Header */}
             <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-6">
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center shadow-xs">
-                  <Gift className="w-5 h-5" />
-                </div>
+                <RangooRive
+                  size="xs"
+                  triggerEvent={mascotEvent.event}
+                  triggerKey={mascotEvent.key}
+                  ariaLabel="Rangoo helping with bulk return gifts"
+                />
                 <div>
                   <h3 className="font-outfit font-extrabold text-xl text-gray-900 leading-tight">
                     Bulk Return Gifts Inquiry
@@ -95,9 +105,18 @@ ${notes ? `- Note: ${notes}` : ''}`;
             </div>
 
             {submitted ? (
-              <div className="text-center py-8 space-y-4">
-                <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-sm">
-                  <CheckCircle2 className="w-10 h-10" />
+              <div className="text-center py-6 space-y-4">
+                <div className="flex justify-center">
+                  <RangooRive
+                    size="md"
+                    triggerEvent="celebrate"
+                    triggerKey={mascotEvent.key}
+                    hasFreeShipping
+                    ariaLabel="Rangoo celebrating your bulk gift inquiry"
+                  />
+                </div>
+                <div className="inline-flex items-center gap-1.5 text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full text-xs font-bold mx-auto">
+                  <CheckCircle2 className="w-4 h-4" /> Ready on WhatsApp
                 </div>
                 <h4 className="text-2xl font-bold text-gray-900 font-outfit">Inquiry Received!</h4>
                 <p className="text-gray-600 text-sm max-w-xs mx-auto">

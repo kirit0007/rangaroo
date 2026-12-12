@@ -7,6 +7,7 @@ import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { ClientModals } from '@/components/shared/ClientModals';
+import RangooFloatingHelper from '@/components/mascot/RangooFloatingHelper';
 
 const outfit = Outfit({
   subsets: ['latin'],
@@ -91,6 +92,7 @@ export default function RootLayout({
         </main>
         <Footer />
         <ClientModals />
+        <RangooFloatingHelper />
         <Toaster position="bottom-center" />
       </body>
     </html>

@@ -1,12 +1,13 @@
-import { createClient } from '@/lib/supabase/client';
 'use client';
 
 import React, { useState } from 'react';
+import { createClient } from '@/lib/supabase/client';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Eye, EyeOff, Mail, Lock, User } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
 import { useAuthStore } from '@/store/authStore';
+import RangooRive, { RangooTriggerEvent } from '@/components/mascot/RangooRive';
 
 export default function AuthModal() {
   const isAuthModalOpen = useAuthStore((state) => state.isAuthModalOpen);
@@ -29,6 +30,14 @@ export default function AuthModal() {
   const [showPassword, setShowPassword] = useState(false);
   const [terms, setTerms] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [mascotEvent, setMascotEvent] = useState<{ event: RangooTriggerEvent; key: number }>({
+    event: null,
+    key: 0,
+  });
+
+  const fireMascot = (event: RangooTriggerEvent) => {
+    setMascotEvent((prev) => ({ event, key: prev.key + 1 }));
+  };
 
   // Simple password strength check
   const getPasswordStrength = () => {
@@ -49,9 +58,11 @@ export default function AuthModal() {
         if (!email || !password) throw new Error('Please fill all fields');
         const res = await signIn?.(email, password);
         if (res?.error) {
+          fireMascot('error');
           toast.error(res.error);
           return;
         }
+        fireMascot('celebrate');
         toast.success('Successfully logged in!');
         closeAuthModal();
       } else if (mode === 'signup') {
@@ -60,13 +71,16 @@ export default function AuthModal() {
         if (!terms) throw new Error('You must accept terms and conditions');
         const res = await signUp?.(email, password, name);
         if (res?.error) {
+          fireMascot('error');
           toast.error(res.error);
           return;
         }
+        fireMascot('celebrate');
         toast.success('Account created successfully!');
         closeAuthModal();
             } else if (mode === 'forgot') {
         if (!email.trim()) {
+          fireMascot('error');
           toast.error('Please enter your email address');
           return;
         }
@@ -75,13 +89,16 @@ export default function AuthModal() {
           redirectTo: `${window.location.origin}/auth/callback`,
         });
         if (resetErr) {
+          fireMascot('error');
           toast.error(resetErr.message || 'Unable to send reset link');
           return;
         }
+        fireMascot('celebrate');
         toast.success('If an account exists for that email, a password reset link has been sent.');
         setAuthModalMode('login');
       }
     } catch (err: any) {
+      fireMascot('error');
       toast.error(err.message || 'An error occurred');
     } finally {
       setIsLoading(false);
@@ -131,7 +148,14 @@ export default function AuthModal() {
 
             <div className="p-8">
               <div className="text-center mb-6">
-                <div className="text-4xl mb-2 animate-bounceIn inline-block">🦘</div>
+                <div className="flex justify-center mb-2">
+                  <RangooRive
+                    size="sm"
+                    triggerEvent={mascotEvent.event}
+                    triggerKey={mascotEvent.key}
+                    ariaLabel="Rangoo welcoming you to Rangaroo"
+                  />
+                </div>
                 <h2 className="font-heading text-2xl font-bold text-gray-800">
                   {authModalMode === 'login' && 'Welcome Back!'}
                   {authModalMode === 'signup' && 'Join the Fun!'}

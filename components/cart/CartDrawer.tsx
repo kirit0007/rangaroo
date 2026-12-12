@@ -9,6 +9,7 @@ import toast from 'react-hot-toast';
 import { useCartStore } from '@/store/cartStore';
 import { useAdminStore } from '@/store/adminStore';
 import FreeShippingBar from '@/components/storefront/FreeShippingBar';
+import RangooRive, { type RangooTriggerEvent } from '@/components/mascot/RangooRive';
 
 export default function CartDrawer() {
   const isOpen = useCartStore((state: any) => state.isOpen ?? state.isCartOpen ?? false);
@@ -26,12 +27,46 @@ export default function CartDrawer() {
 
   const [mounted, setMounted] = useState(false);
   const [couponInput, setCouponInput] = useState('');
+  const [mascotTrigger, setMascotTrigger] = useState<RangooTriggerEvent>(null);
+  const [mascotTriggerKey, setMascotTriggerKey] = useState(0);
+  const [mascotHint, setMascotHint] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
   const freeShippingThreshold = useAdminStore((state) => state.siteSettings?.freeShippingThreshold) || 499;
+
+  useEffect(() => {
+    const unsubscribe = useCartStore.subscribe((state, prevState) => {
+      const nextItems = state.items || [];
+      const prevItems = prevState.items || [];
+
+      const nextCount = nextItems.reduce((acc: number, it: any) => acc + (Number(it.quantity) || 1), 0);
+      const prevCount = prevItems.reduce((acc: number, it: any) => acc + (Number(it.quantity) || 1), 0);
+
+      const nextSubtotal = nextItems.reduce(
+        (acc: number, it: any) => acc + (Number(it.price) || 0) * (Number(it.quantity) || 1),
+        0
+      );
+      const prevSubtotal = prevItems.reduce(
+        (acc: number, it: any) => acc + (Number(it.price) || 0) * (Number(it.quantity) || 1),
+        0
+      );
+
+      if (prevSubtotal < freeShippingThreshold && nextSubtotal >= freeShippingThreshold) {
+        setMascotTrigger('celebrate');
+        setMascotTriggerKey((k) => k + 1);
+        setMascotHint('Free delivery unlocked! 🎉');
+      } else if (nextCount > prevCount) {
+        setMascotTrigger('add');
+        setMascotTriggerKey((k) => k + 1);
+        setMascotHint(undefined);
+      }
+    });
+
+    return unsubscribe;
+  }, [freeShippingThreshold]);
 
   const cartSubtotal = items.reduce(
     (acc: number, item: any) => acc + (Number(item.price) || 0) * (Number(item.quantity) || 1),
@@ -59,6 +94,9 @@ export default function CartDrawer() {
     const code = couponInput.trim().toUpperCase();
     if (!code) {
       toast.error('Please enter a coupon code');
+      setMascotTrigger('error');
+      setMascotTriggerKey((k) => k + 1);
+      setMascotHint('Enter FIRST10 or CRAFT50!');
       return;
     }
 
@@ -69,6 +107,9 @@ export default function CartDrawer() {
         discountValue: found.discountValue,
         discountType: found.discountType === 'percentage' ? 'percentage' : 'fixed',
       });
+      setMascotTrigger('add');
+      setMascotTriggerKey((k) => k + 1);
+      setMascotHint(`${found.code} applied! 🎨`);
       toast.success(`Coupon ${found.code} applied successfully! 🎉`);
     } else {
       // Fallback for default promo codes
@@ -78,6 +119,9 @@ export default function CartDrawer() {
           discountValue: 10,
           discountType: 'percentage',
         });
+        setMascotTrigger('add');
+        setMascotTriggerKey((k) => k + 1);
+        setMascotHint(`${code} applied! 🎨`);
         toast.success(`Coupon ${code} applied (10% OFF)! 🎉`);
       } else if (code === 'CRAFT50') {
         setAppliedCoupon({
@@ -85,8 +129,14 @@ export default function CartDrawer() {
           discountValue: 50,
           discountType: 'fixed',
         });
+        setMascotTrigger('add');
+        setMascotTriggerKey((k) => k + 1);
+        setMascotHint('CRAFT50 applied! 🎨');
         toast.success(`Coupon ${code} applied (₹50 OFF)! 🎉`);
       } else {
+        setMascotTrigger('error');
+        setMascotTriggerKey((k) => k + 1);
+        setMascotHint('Oops! Try FIRST10 or CRAFT50');
         toast.error('Invalid or expired promo code');
       }
     }
@@ -144,19 +194,40 @@ export default function CartDrawer() {
               </button>
             </div>
 
-            {/* Live Free Shipping Progress Bar */}
+            {/* Live Free Shipping Progress Bar + Rangoo Cart Buddy */}
             {items.length > 0 && (
-              <div className="p-4 bg-white/70 border-b border-[#EFE8DE]">
-                <FreeShippingBar currentSubtotal={cartSubtotal} threshold={freeShippingThreshold} />
+              <div className="p-4 bg-white/70 border-b border-[#EFE8DE] flex items-center gap-3">
+                <RangooRive
+                  size="xs"
+                  isCartEmpty={false}
+                  hasFreeShipping={cartSubtotal >= freeShippingThreshold}
+                  triggerEvent={mascotTrigger}
+                  triggerKey={mascotTriggerKey}
+                  interactive
+                  ariaLabel="Rangoo Cart Mascot"
+                />
+                <FreeShippingBar
+                  currentSubtotal={cartSubtotal}
+                  threshold={freeShippingThreshold}
+                  className="flex-1 min-w-0"
+                />
               </div>
             )}
 
             {/* Cart Items Area */}
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 hide-scrollbar">
               {items.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full text-center py-16 px-4">
-                  <div className="w-20 h-20 rounded-full bg-[#FF5722]/10 text-[#FF5722] flex items-center justify-center text-4xl mb-4">
-                    🎨
+                <div className="flex flex-col items-center justify-center h-full text-center py-12 px-4">
+                  <div className="mb-4 mt-4">
+                    <RangooRive
+                      size="md"
+                      isCartEmpty={true}
+                      hasFreeShipping={false}
+                      trackCursor
+                      interactive
+                      message="Let's pick a fun paint kit!"
+                      ariaLabel="Curious Rangoo waiting for craft kits"
+                    />
                   </div>
                   <h3 className="font-heading text-xl font-bold text-gray-900 mb-2">
                     Your craft cart is empty
@@ -326,6 +397,11 @@ export default function CartDrawer() {
                           Apply
                         </button>
                       </div>
+                    )}
+                    {mascotHint && (
+                      <p className="text-[11px] font-semibold text-[#FF5722] mb-0">
+                        {mascotHint}
+                      </p>
                     )}
                   </div>
                 </div>

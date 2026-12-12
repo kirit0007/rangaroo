@@ -12,7 +12,7 @@ const securityHeaders = [
     key: 'Content-Security-Policy',
     value: [
       "default-src 'self'",
-      `script-src 'self' ${isDev ? "'unsafe-eval'" : ''} 'unsafe-inline' https://checkout.razorpay.com https://api.razorpay.com https://*.razorpay.com`.replace(/\s+/g, ' '),
+      `script-src 'self' ${isDev ? "'unsafe-eval'" : ''} 'unsafe-inline' 'wasm-unsafe-eval' https://checkout.razorpay.com https://api.razorpay.com https://*.razorpay.com`.replace(/\s+/g, ' '),
       "frame-src 'self' https://checkout.razorpay.com https://api.razorpay.com https://*.razorpay.com",
       "child-src 'self' https://checkout.razorpay.com https://*.razorpay.com",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",

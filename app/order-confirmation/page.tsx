@@ -2,13 +2,13 @@
 
 import React, { useEffect, useState, Suspense } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { Check, ShoppingBag, Truck, Copy, Sparkles, CheckCircle2 } from 'lucide-react';
 import { useCartStore } from '@/store/cartStore';
 import { useAdminStore } from '@/store/adminStore';
+import RangooRive from '@/components/mascot/RangooRive';
 import toast from 'react-hot-toast';
 
 function ConfirmationContent() {
@@ -105,14 +105,14 @@ function ConfirmationContent() {
           </div>
         )}
 
-        <div className="relative h-40 w-full mb-8">
-          <Image
-            src="/rangoo.png"
-            alt="Celebrating Rangoo Mascot"
-            fill
-            className="object-contain"
-            priority
-            unoptimized
+        <div className="flex justify-center mb-8 mt-6">
+          <RangooRive
+            size="lg"
+            hasFreeShipping={true}
+            triggerEvent="celebrate"
+            interactive
+            message="Woohoo! Paint party coming soon! 🎨🎉"
+            ariaLabel="Celebrating Rangoo Mascot"
           />
         </div>
 

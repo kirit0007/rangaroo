@@ -2,16 +2,33 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { Palette, Shield, Gift, Star, ArrowRight, Brush, Sparkles, Truck, Box } from 'lucide-react';
 import { getFeaturedProducts } from '@/data/products';
 import ProductCard from '@/components/product/ProductCard';
 import ReviewSkeleton from '@/components/reviews/ReviewSkeleton';
 import TrustPillars from '@/components/storefront/TrustPillars';
+import RangooRive from '@/components/mascot/RangooRive';
+import { useCartStore } from '@/store/cartStore';
+import { useAdminStore } from '@/store/adminStore';
+
+const HERO_SPEECH_BUBBLES = [
+  'Hi! Tap me or pick a paint kit! 🎨',
+  '100% non-toxic & kid-safe colors! ✨',
+  'Free delivery on orders ₹499+ 🚚',
+  'Use code FIRST10 for 10% off! 🎁',
+];
 
 export default function HomePage() {
   const featuredProducts = getFeaturedProducts().slice(0, 4);
+  const items = useCartStore((state) => state.items) || [];
+  const freeShippingThreshold =
+    useAdminStore((state) => state.siteSettings?.freeShippingThreshold) || 499;
+  const cartSubtotal = items.reduce(
+    (sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity) || 1),
+    0
+  );
+  const [heroTipIdx, setHeroTipIdx] = useState(0);
 
   const kitTiers = [
     {
@@ -115,13 +132,13 @@ export default function HomePage() {
 
             {/* Right Hero Visual Column (5 cols) */}
             <div
-              className="lg:col-span-5 relative h-[380px] sm:h-[460px] flex items-center justify-center"
+              className="lg:col-span-5 relative min-h-[400px] sm:min-h-[480px] pt-12 sm:pt-14 flex items-center justify-center"
             >
               {/* Subtle Tactile Halo */}
               <div className="absolute inset-4 rounded-full bg-gradient-to-tr from-[#FF5722]/15 via-[#FFA000]/15 to-transparent blur-2xl -z-10" />
 
               {/* Floating Ambient Badge */}
-              <div className="absolute top-6 -right-2 sm:-right-4 z-20 bg-white px-4 py-2.5 rounded-2xl shadow-sm border border-[#EFE8DE] flex items-center gap-3 select-none pointer-events-none">
+              <div className="absolute top-12 -right-2 sm:-right-6 z-20 bg-white px-4 py-2.5 rounded-2xl shadow-sm border border-[#EFE8DE] flex items-center gap-3 select-none pointer-events-none">
                 <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-lg">
                   🍃
                 </div>
@@ -131,17 +148,17 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* Mascot Character Image */}
-              <div className="relative z-10 w-full h-full flex items-center justify-center p-2">
-                <Image
-                  src="/rangoo.png"
-                  alt="Rangoo - The Kangaroo Artist Mascot"
-                  width={420}
-                  height={500}
-                  className="object-contain drop-shadow-[0_15px_30px_rgba(255,87,34,0.18)] hover:scale-103 transition-transform duration-500"
-                  priority
-                />
-              </div>
+              {/* Interactive Rive Rangoo Mascot */}
+              <RangooRive
+                size="hero"
+                trackCursor
+                interactive
+                isCartEmpty={items.length === 0}
+                hasFreeShipping={items.length > 0 && cartSubtotal >= freeShippingThreshold}
+                message={HERO_SPEECH_BUBBLES[heroTipIdx]}
+                onTap={() => setHeroTipIdx((prev) => (prev + 1) % HERO_SPEECH_BUBBLES.length)}
+                ariaLabel="Rangoo the Kangaroo Artist Mascot — hover to wave, tap to jump"
+              />
             </div>
           </div>
         </div>

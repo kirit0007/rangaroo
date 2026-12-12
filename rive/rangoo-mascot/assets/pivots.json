@@ -1,0 +1,44 @@
+{
+  "ear_left.png": {
+    "width": 347,
+    "height": 437,
+    "recommendedPivot": "bottom-right (0.78, 0.85)",
+    "layerOrder": 2
+  },
+  "head_base.png": {
+    "width": 519,
+    "height": 600,
+    "recommendedPivot": "bottom-center neck (0.50, 0.90)",
+    "layerOrder": 5
+  },
+  "ear_right.png": {
+    "width": 347,
+    "height": 437,
+    "recommendedPivot": "bottom-left (0.22, 0.85)",
+    "layerOrder": 2
+  },
+  "tail_rainbow.png": {
+    "width": 499,
+    "height": 600,
+    "recommendedPivot": "bottom-left base (0.14, 0.78)",
+    "layerOrder": 1
+  },
+  "arm_right_brush.png": {
+    "width": 542,
+    "height": 600,
+    "recommendedPivot": "right shoulder joint (0.88, 0.56)",
+    "layerOrder": 4
+  },
+  "torso_overalls.png": {
+    "width": 544,
+    "height": 600,
+    "recommendedPivot": "bottom-center feet (0.50, 0.95)",
+    "layerOrder": 3
+  },
+  "arm_left_palette.png": {
+    "width": 510,
+    "height": 348,
+    "recommendedPivot": "top-left shoulder joint (0.14, 0.34)",
+    "layerOrder": 4
+  }
+}

@@ -11,6 +11,7 @@ import { useAdminStore } from '@/store/adminStore';
 import { useAuthStore } from '@/store/authStore';
 import toast from 'react-hot-toast';
 import FreeShippingBar from '@/components/storefront/FreeShippingBar';
+import RangooRive, { RangooTriggerEvent } from '@/components/mascot/RangooRive';
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -32,6 +33,11 @@ export default function CheckoutPage() {
   // Promo code state (initialized from persisted Cart Drawer coupon if present)
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountValue: number; discountType: string } | null>(null);
+  const [mascotEvent, setMascotEvent] = useState<{ event: RangooTriggerEvent; key: number }>({
+    event: null,
+    key: 0,
+  });
+  const [mascotTip, setMascotTip] = useState('Try code FIRST10 for 10% off! 🎁');
 
   // Frictionless Guest Checkout Form State
   const [formData, setFormData] = useState({
@@ -80,8 +86,12 @@ export default function CheckoutPage() {
               state: postOffice.State || prev.state,
             }));
             toast.success(`Location set: ${postOffice.District}, ${postOffice.State}`);
+            setMascotTip(`Delivering to ${postOffice.District}! 🚚`);
+            setMascotEvent((prev) => ({ event: 'celebrate', key: prev.key + 1 }));
           } else {
             toast.error('Pincode not found. Please enter city & state manually.');
+            setMascotTip('Pincode not found — enter city & state manually.');
+            setMascotEvent((prev) => ({ event: 'error', key: prev.key + 1 }));
           }
         } catch (error) {
           console.error('Pincode lookup error:', error);
@@ -124,6 +134,8 @@ export default function CheckoutPage() {
   const handleApplyCoupon = () => {
     const code = couponCode.trim().toUpperCase();
     if (!code) {
+      setMascotTip('Type a promo code first (like FIRST10)!');
+      setMascotEvent((prev) => ({ event: 'error', key: prev.key + 1 }));
       toast.error('Please enter a coupon code');
       return;
     }
@@ -136,18 +148,26 @@ export default function CheckoutPage() {
       };
       setAppliedCoupon(nextCoupon);
       setStoreAppliedCoupon(nextCoupon);
+      setMascotTip(`Yay! Code ${found.code} unlocked savings! 🎉`);
+      setMascotEvent((prev) => ({ event: 'celebrate', key: prev.key + 1 }));
       toast.success(`Coupon ${found.code} applied! 🎉`);
     } else if (code === 'FIRST10' || code === 'WELCOME10') {
       const nextCoupon = { code, discountValue: 10, discountType: 'percentage' as const };
       setAppliedCoupon(nextCoupon);
       setStoreAppliedCoupon(nextCoupon);
+      setMascotTip(`Woohoo! 10% OFF with ${code}! 🎉`);
+      setMascotEvent((prev) => ({ event: 'celebrate', key: prev.key + 1 }));
       toast.success(`Coupon ${code} applied (10% OFF)! 🎉`);
     } else if (code === 'CRAFT50') {
       const nextCoupon = { code, discountValue: 50, discountType: 'fixed' as const };
       setAppliedCoupon(nextCoupon);
       setStoreAppliedCoupon(nextCoupon);
+      setMascotTip(`Nice! ₹50 OFF with ${code}! 🎉`);
+      setMascotEvent((prev) => ({ event: 'celebrate', key: prev.key + 1 }));
       toast.success(`Coupon ${code} applied (₹50 OFF)! 🎉`);
     } else {
+      setMascotTip('Oops! That code didn’t match — try FIRST10.');
+      setMascotEvent((prev) => ({ event: 'error', key: prev.key + 1 }));
       toast.error('Invalid or expired coupon code');
     }
   };
@@ -664,6 +684,19 @@ export default function CheckoutPage() {
 
               {/* Free Shipping Alert */}
               <FreeShippingBar currentSubtotal={cartSubtotal} threshold={freeShippingThreshold} />
+
+              {/* Rangoo Checkout Coupon & Pincode Helper */}
+              <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-[#FFFDF9] border border-[#EFE8DE]">
+                <RangooRive
+                  size="xs"
+                  isCartEmpty={items.length === 0}
+                  hasFreeShipping={items.length > 0 && cartSubtotal >= freeShippingThreshold}
+                  triggerEvent={mascotEvent.event}
+                  triggerKey={mascotEvent.key}
+                  ariaLabel="Rangoo checkout coupon and pincode helper"
+                />
+                <p className="text-xs font-bold text-gray-800 leading-snug">{mascotTip}</p>
+              </div>
 
               {/* Promo Code Input */}
               <div className="space-y-2 pt-2">

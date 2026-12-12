@@ -5,7 +5,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { products as defaultProducts, categories } from '@/data/products';
 import { useAdminStore } from '@/store/adminStore';
 import ProductCard from '@/components/product/ProductCard';
-import { ChevronDown, PackageX } from 'lucide-react';
+import RangooRive from '@/components/mascot/RangooRive';
+import { ChevronDown } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 
 const CATEGORY_SLUG_MAP: Record<string, string> = {
@@ -182,10 +183,15 @@ function ProductsContent() {
           <motion.div 
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="flex flex-col items-center justify-center py-20 text-center bg-white rounded-3xl border border-gray-100 shadow-sm"
+            className="flex flex-col items-center justify-center py-20 px-4 text-center bg-white rounded-3xl border border-[#EFE8DE] shadow-xs"
           >
-            <div className="w-24 h-24 bg-orange-100 text-orange-500 rounded-full flex items-center justify-center mb-6">
-              <PackageX className="w-12 h-12" />
+            <div className="pt-8 mb-3">
+              <RangooRive
+                size="md"
+                isCartEmpty
+                message="Hmm, no kits match yet!"
+                ariaLabel="Rangoo looking curious because no products matched"
+              />
             </div>
             <h3 className="text-2xl font-bold text-gray-900 mb-2">No products found</h3>
             <p className="text-gray-500 max-w-md mx-auto mb-6">

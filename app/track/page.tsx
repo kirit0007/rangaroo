@@ -7,6 +7,7 @@ import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { Search, ShieldCheck, Truck, Package, CheckCircle2, Clock, AlertTriangle, ArrowRight, Lock, MapPin, Phone, Mail, HelpCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
+import RangooRive, { RangooTriggerEvent } from '@/components/mascot/RangooRive';
 
 interface TrackedOrder {
   orderNumber: string;
@@ -47,9 +48,14 @@ function OrderTrackerContent() {
   const [order, setOrder] = useState<TrackedOrder | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [mascotEvent, setMascotEvent] = useState<{ event: RangooTriggerEvent; key: number }>({
+    event: null,
+    key: 0,
+  });
 
   const performTracking = async (orderNum: string, token: string) => {
     if (!orderNum.trim() || !token.trim()) {
+      setMascotEvent((prev) => ({ event: 'error', key: prev.key + 1 }));
       toast.error('Both Order Number and Secret Tracking Token are required');
       return;
     }
@@ -72,15 +78,18 @@ function OrderTrackerContent() {
           setErrorMessage('Order not found or tracking token is invalid. Please verify your order number and token.');
         }
         setOrder(null);
+        setMascotEvent((prev) => ({ event: 'error', key: prev.key + 1 }));
         return;
       }
 
       setOrder(data.order);
+      setMascotEvent((prev) => ({ event: 'celebrate', key: prev.key + 1 }));
       toast.success('Order status retrieved successfully! 📦');
     } catch (err: any) {
       console.error('Track order error:', err);
       setErrorMessage('Network error while checking order status. Please check your connection.');
       setOrder(null);
+      setMascotEvent((prev) => ({ event: 'error', key: prev.key + 1 }));
     } finally {
       setIsLoading(false);
     }
@@ -119,6 +128,29 @@ function OrderTrackerContent() {
     <div className="space-y-8">
       {/* Lookup Card */}
       <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#EFE8DE] shadow-xs">
+        <div className="flex items-center gap-3 mb-5 pb-4 border-b border-[#EFE8DE]">
+          <RangooRive
+            size="sm"
+            hasFreeShipping={Boolean(order && (order.orderStatus || order.status)?.toUpperCase() === 'DELIVERED')}
+            triggerEvent={mascotEvent.event}
+            triggerKey={mascotEvent.key}
+            ariaLabel="Rangoo order tracking helper"
+          />
+          <div>
+            <p className="font-heading font-extrabold text-sm sm:text-base text-gray-900">
+              {errorMessage
+                ? 'Hmm, let’s double-check those details!'
+                : order
+                  ? (order.orderStatus || order.status)?.toUpperCase() === 'DELIVERED'
+                    ? 'Delivered! Happy painting! 🎉'
+                    : `Found order ${order.orderNumber}!`
+                  : 'Enter your order number & token to track'}
+            </p>
+            <p className="text-xs text-gray-500">
+              You can find your tracking link inside your order confirmation email.
+            </p>
+          </div>
+        </div>
         <form onSubmit={handleFormSubmit} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>

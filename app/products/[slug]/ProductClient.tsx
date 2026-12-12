@@ -13,6 +13,7 @@ import ImageGallery from '@/components/storefront/ImageGallery';
 import KitContentsBreakdown from '@/components/storefront/KitContentsBreakdown';
 import VerifiedReviews from '@/components/storefront/VerifiedReviews';
 import { QuantityInputBasic } from '@/components/commerce-ui/quantity-input-basic';
+import RangooRive, { RangooTriggerEvent } from '@/components/mascot/RangooRive';
 import toast from 'react-hot-toast';
 
 export default function ProductClient({
@@ -48,6 +49,11 @@ export default function ProductClient({
   const [quantity, setQuantity] = useState(1);
   const [pincode, setPincode] = useState('');
   const [pincodeStatus, setPincodeStatus] = useState<string | null>(null);
+  const [mascotEvent, setMascotEvent] = useState<{ event: RangooTriggerEvent; key: number }>({
+    event: null,
+    key: 0,
+  });
+  const [mascotTip, setMascotTip] = useState('Kid-safe, washable & ready to gift!');
 
   const expressDeliveryDate = useMemo(() => {
     return new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toLocaleDateString('en-IN', {
@@ -59,6 +65,8 @@ export default function ProductClient({
 
   const checkPincodeDelivery = async (pin: string) => {
     if (pin.length !== 6 || !/^\d{6}$/.test(pin)) {
+      setMascotTip('Enter a valid 6-digit Indian pincode!');
+      setMascotEvent((prev) => ({ event: 'error', key: prev.key + 1 }));
       toast.error('Please enter a valid 6-digit Pincode');
       return;
     }
@@ -69,9 +77,12 @@ export default function ProductClient({
       if (data && data[0]?.Status === 'Success') {
         const district = data[0].PostOffice[0]?.District || 'your city';
         setPincodeStatus(`🚚 Express Delivery by ${expressDeliveryDate} to ${district} (${pin})`);
+        setMascotTip(`Yay! Express delivery to ${district}!`);
+        setMascotEvent((prev) => ({ event: 'celebrate', key: prev.key + 1 }));
         toast.success(`Express Delivery verified for ${district}!`);
       } else {
         setPincodeStatus(`🚚 Standard Courier Delivery available to Pincode ${pin}`);
+        setMascotTip(`Standard delivery available to ${pin}!`);
       }
     } catch {
       setPincodeStatus(`🚚 Delivery available! Expected by ${expressDeliveryDate}`);
@@ -94,6 +105,8 @@ export default function ProductClient({
 
   const handleAddToCart = () => {
     addItem(product, quantity);
+    setMascotTip(`Added ${quantity} ${quantity > 1 ? 'kits' : 'kit'} to your box! 🎨`);
+    setMascotEvent((prev) => ({ event: 'add', key: prev.key + 1 }));
     toast.success(`Added ${quantity} ${quantity > 1 ? 'kits' : 'kit'} to your craft box! 🎨`);
   };
 
@@ -234,6 +247,15 @@ export default function ProductClient({
                     <Truck className="w-4 h-4 text-[#FF5722]" /> Check Delivery Speed
                   </span>
                   <span className="text-emerald-700">Nationwide Express</span>
+                </div>
+                <div className="flex items-center gap-2.5 bg-white border border-[#EFE8DE] rounded-xl px-2.5 py-1.5">
+                  <RangooRive
+                    size="xs"
+                    triggerEvent={mascotEvent.event}
+                    triggerKey={mascotEvent.key}
+                    ariaLabel="Rangoo product helper"
+                  />
+                  <p className="text-xs font-bold text-gray-700 leading-snug">{mascotTip}</p>
                 </div>
                 <div className="flex gap-2">
                   <input

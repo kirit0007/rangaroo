@@ -1,10 +1,17 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Send, PhoneCall } from 'lucide-react';
 import toast from 'react-hot-toast';
+import RangooRive, { RangooTriggerEvent } from '@/components/mascot/RangooRive';
 
 export default function ContactPage() {
+  const [mascotEvent, setMascotEvent] = useState<{ event: RangooTriggerEvent; key: number }>({
+    event: null,
+    key: 0,
+  });
+  const [mascotMessage, setMascotMessage] = useState<string>('Questions? I’m all ears! 🦘');
+
   useEffect(() => {
     document.title = 'Contact Us | Rangaroo';
   }, []);
@@ -29,8 +36,12 @@ export default function ContactPage() {
         throw new Error(err.error || 'Failed to send message');
       }
       toast.success("Message sent! We'll reply within 24 hours.");
+      setMascotMessage('Sent! We’ll reply soon! 🎉');
+      setMascotEvent((prev) => ({ event: 'celebrate', key: prev.key + 1 }));
       form.reset();
     } catch (err) {
+      setMascotMessage('Oops! Try again or WhatsApp us.');
+      setMascotEvent((prev) => ({ event: 'error', key: prev.key + 1 }));
       toast.error(err instanceof Error ? err.message : 'Could not send message. Please WhatsApp us.');
     }
   };
@@ -130,7 +141,20 @@ export default function ContactPage() {
           {/* Contact Form */}
           <div className="lg:col-span-2">
             <div className="bg-white rounded-3xl p-8 md:p-10 shadow-sm border border-gray-100">
-              <h2 className="text-2xl font-outfit font-bold text-gray-900 mb-6">Send us a Message</h2>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                <h2 className="text-2xl font-outfit font-bold text-gray-900">Send us a Message</h2>
+                <div className="flex items-center gap-3 bg-[#FFFDF9] border border-[#EFE8DE] rounded-2xl px-3.5 py-2 self-start sm:self-auto">
+                  <RangooRive
+                    size="xs"
+                    triggerEvent={mascotEvent.event}
+                    triggerKey={mascotEvent.key}
+                    ariaLabel="Rangoo support helper"
+                  />
+                  <p className="text-xs font-bold text-gray-700 max-w-[160px] leading-snug">
+                    {mascotMessage}
+                  </p>
+                </div>
+              </div>
               
               <form onSubmit={handleSubmit} className="space-y-6">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

@@ -1,0 +1,96 @@
+[11:00:24.678] error   scene.rml:1210:1  [rml] <KeyFrameDouble> is never closed, or is closed by a different tag; add </KeyFrameDouble> where it ends
+[11:00:24.679] rive  build failed (0 bytes, 20ms, 1 errors, 0 warnings)
+[11:00:35.778] rive  verified (0 bytes, 70ms, 0 errors, 0 warnings)
+[11:00:35.796] rive  not signed in, so no .riv file is saved. To publish one for an app or a web page, or open the project in the Rive Editor, run: rive login
+[11:00:46.284] rive  built (16261 bytes, 49ms, 0 errors, 0 warnings)
+[11:00:46.293] rive  showing Rangoo [1/1]
+[11:00:46.295] rive  viewport 600x600 @1x
+[11:00:46.491] rive  screenshot failed: C:\Users\Appu\.gemini\antigravity\brain\726c6a74-ba35-4414-993a-496d2079c064\scratch\rive_shots\01_rest.png
+[11:00:46.504] rive  screenshot failed: C:\Users\Appu\.gemini\antigravity\brain\726c6a74-ba35-4414-993a-496d2079c064\scratch\rive_shots\02_breath_mid.png
+[11:00:46.513] rive  screenshot failed: C:\Users\Appu\.gemini\antigravity\brain\726c6a74-ba35-4414-993a-496d2079c064\scratch\rive_shots\03_hover_wave.png
+[11:00:46.522] rive  screenshot failed: C:\Users\Appu\.gemini\antigravity\brain\726c6a74-ba35-4414-993a-496d2079c064\scratch\rive_shots\04_tap_hop_wink.png
+[11:00:46.532] rive  screenshot failed: C:\Users\Appu\.gemini\antigravity\brain\726c6a74-ba35-4414-993a-496d2079c064\scratch\rive_shots\05_tap_land.png
+[11:00:46.541] rive  screenshot failed: C:\Users\Appu\.gemini\antigravity\brain\726c6a74-ba35-4414-993a-496d2079c064\scratch\rive_shots\06_back_to_rest.png
+[11:00:54.022] rive  built (16261 bytes, 46ms, 0 errors, 0 warnings)
+[11:00:54.028] rive  showing Rangoo [1/1]
+[11:00:54.029] rive  viewport 600x600 @1x
+[11:00:54.239] rive  wrote C:/Users/Appu/.gemini/antigravity/brain/726c6a74-ba35-4414-993a-496d2079c064/scratch/rive_shots/01_rest.png
+[11:00:54.273] rive  wrote C:/Users/Appu/.gemini/antigravity/brain/726c6a74-ba35-4414-993a-496d2079c064/scratch/rive_shots/02_breath_mid.png
+[11:00:54.308] rive  wrote C:/Users/Appu/.gemini/antigravity/brain/726c6a74-ba35-4414-993a-496d2079c064/scratch/rive_shots/03_hover_wave.png
+[11:00:54.345] rive  wrote C:/Users/Appu/.gemini/antigravity/brain/726c6a74-ba35-4414-993a-496d2079c064/scratch/rive_shots/04_tap_hop_wink.png
+[11:00:54.382] rive  wrote C:/Users/Appu/.gemini/antigravity/brain/726c6a74-ba35-4414-993a-496d2079c064/scratch/rive_shots/05_tap_land.png
+[11:00:54.413] rive  wrote C:/Users/Appu/.gemini/antigravity/brain/726c6a74-ba35-4414-993a-496d2079c064/scratch/rive_shots/06_back_to_rest.png
+[11:01:27.195] rive  verified (0 bytes, 46ms, 0 errors, 0 warnings)
+[11:01:30.472] rive  built (16294 bytes, 46ms, 0 errors, 0 warnings)
+[11:01:30.478] rive  showing Rangoo [1/1]
+[11:01:30.479] rive  viewport 600x600 @1x
+[11:01:30.689] rive  wrote C:/Users/Appu/.gemini/antigravity/brain/726c6a74-ba35-4414-993a-496d2079c064/scratch/rive_shots/01_rest_v2.png
+[11:01:30.721] rive  wrote C:/Users/Appu/.gemini/antigravity/brain/726c6a74-ba35-4414-993a-496d2079c064/scratch/rive_shots/03_hover_wave_v2.png
+[11:01:30.753] rive  wrote C:/Users/Appu/.gemini/antigravity/brain/726c6a74-ba35-4414-993a-496d2079c064/scratch/rive_shots/04_tap_hop_wink_v2.png
+[11:02:27.112] rive  verified (0 bytes, 49ms, 0 errors, 0 warnings)
+[11:02:28.429] rive  built (16342 bytes, 49ms, 0 errors, 0 warnings)
+[11:02:28.435] rive  showing Rangoo [1/1]
+[11:02:28.435] rive  viewport 600x600 @1x
+[11:02:28.651] rive  wrote C:/Users/Appu/.gemini/antigravity/brain/726c6a74-ba35-4414-993a-496d2079c064/scratch/rive_shots/04_tap_hop_wink_v3.png
+[11:02:48.216] rive  verified (0 bytes, 98ms, 0 errors, 0 warnings)
+[11:02:49.001] rive  built (16342 bytes, 100ms, 0 errors, 0 warnings)
+[11:02:49.012] rive  showing Rangoo [1/1]
+[11:02:49.013] rive  viewport 600x600 @1x
+[11:02:49.414] rive  wrote C:\Users\Appu\.gemini\antigravity\scratch\rangaroo-store\rive\rangoo-mascot\preview_static.png
+[11:02:50.036] rive  built (16342 bytes, 67ms, 0 errors, 0 warnings)
+[11:02:50.053] rive  showing Rangoo [1/1]
+[11:02:50.054] rive  viewport 600x600 @1x
+[11:02:50.484] rive  wrote C:/Users/Appu/.gemini/antigravity/brain/726c6a74-ba35-4414-993a-496d2079c064/scratch/rive_shots/04_tap_hop_wink_v4.png
+[11:10:08.421] rive  verified (0 bytes, 96ms, 0 errors, 0 warnings)
+[11:23:57.763] rive  no scripts to sign, writing unsigned riv
+[11:23:57.837] rive  watermarked: Rangaroo is on a plan with the Rive splash screen. Upgrade to publish without it: https://rive.app/pricing?utm_source=cli&utm_medium=watermark&utm_campaign=cli-upgrade
+[11:23:57.855] rive  published C:/Users/Appu/.gemini/antigravity/scratch/rangaroo-store/public/mascot/rangoo.riv (30328 bytes, 1151ms, 0 errors, 0 warnings)
+[11:58:24.798] rive  verified (0 bytes, 44ms, 0 errors, 0 warnings)
+[11:58:25.429] rive  built (1527605 bytes, 43ms, 0 errors, 0 warnings)
+[11:58:25.435] rive  showing Rangoo [1/1]
+[11:58:25.435] rive  viewport 600x600 @1x
+[11:58:25.759] rive  wrote C:/Users/Appu/.gemini/antigravity/scratch/rangaroo-store/rive/rangoo-mascot/build/rest_v1.png
+[11:59:10.799] rive  verified (0 bytes, 46ms, 0 errors, 0 warnings)
+[11:59:11.176] rive  built (1527605 bytes, 44ms, 0 errors, 0 warnings)
+[11:59:11.181] rive  showing Rangoo [1/1]
+[11:59:11.182] rive  viewport 600x600 @1x
+[11:59:11.457] rive  wrote C:/Users/Appu/.gemini/antigravity/scratch/rangaroo-store/rive/rangoo-mascot/build/rest_v2.png
+[11:59:11.838] rive  built (1527605 bytes, 43ms, 0 errors, 0 warnings)
+[11:59:11.843] rive  showing Rangoo [1/1]
+[11:59:11.843] rive  viewport 600x600 @1x
+[11:59:12.122] rive  wrote C:/Users/Appu/.gemini/antigravity/scratch/rangaroo-store/rive/rangoo-mascot/build/hover_v2.png
+[11:59:12.505] rive  built (1527605 bytes, 45ms, 0 errors, 0 warnings)
+[11:59:12.510] rive  showing Rangoo [1/1]
+[11:59:12.511] rive  viewport 600x600 @1x
+[11:59:12.784] rive  wrote C:/Users/Appu/.gemini/antigravity/scratch/rangaroo-store/rive/rangoo-mascot/build/tap_v2.png
+[11:59:13.175] rive  built (1527605 bytes, 45ms, 0 errors, 0 warnings)
+[11:59:13.180] rive  showing Rangoo [1/1]
+[11:59:13.180] rive  viewport 600x600 @1x
+[11:59:13.456] rive  wrote C:/Users/Appu/.gemini/antigravity/scratch/rangaroo-store/rive/rangoo-mascot/build/cart_empty_v2.png
+[11:59:13.877] rive  built (1527605 bytes, 46ms, 0 errors, 0 warnings)
+[11:59:13.882] rive  showing Rangoo [1/1]
+[11:59:13.883] rive  viewport 600x600 @1x
+[11:59:14.167] rive  wrote C:/Users/Appu/.gemini/antigravity/scratch/rangaroo-store/rive/rangoo-mascot/build/celebrate_v2.png
+[11:59:14.554] rive  built (1527605 bytes, 43ms, 0 errors, 0 warnings)
+[11:59:14.558] rive  showing Rangoo [1/1]
+[11:59:14.559] rive  viewport 600x600 @1x
+[11:59:14.829] rive  wrote C:/Users/Appu/.gemini/antigravity/scratch/rangaroo-store/rive/rangoo-mascot/build/error_v2.png
+[11:59:34.726] rive  no scripts to sign, writing unsigned riv
+[11:59:34.763] rive  watermarked: Rangaroo is on a plan with the Rive splash screen. Upgrade to publish without it: https://rive.app/pricing?utm_source=cli&utm_medium=watermark&utm_campaign=cli-upgrade
+[11:59:34.774] rive  published C:/Users/Appu/.gemini/antigravity/scratch/rangaroo-store/public/mascot/rangoo.riv (1541595 bytes, 1052ms, 0 errors, 0 warnings)
+[12:14:06.538] rive  verified (0 bytes, 54ms, 0 errors, 0 warnings)
+[12:14:27.312] rive  built (1503991 bytes, 51ms, 0 errors, 0 warnings)
+[12:14:27.317] rive  showing Rangoo [1/1]
+[12:14:27.318] rive  viewport 600x600 @1x
+[12:14:27.653] rive  wrote C:/Users/Appu/.gemini/antigravity/scratch/rangaroo-store/rive/rangoo-mascot/build/v2_idle.png
+[12:14:28.109] rive  built (1503991 bytes, 50ms, 0 errors, 0 warnings)
+[12:14:28.114] rive  showing Rangoo [1/1]
+[12:14:28.115] rive  viewport 600x600 @1x
+[12:14:28.458] rive  wrote C:/Users/Appu/.gemini/antigravity/scratch/rangaroo-store/rive/rangoo-mascot/build/v2_tap_wink.png
+[12:14:28.906] rive  built (1503991 bytes, 48ms, 0 errors, 0 warnings)
+[12:14:28.911] rive  showing Rangoo [1/1]
+[12:14:28.912] rive  viewport 600x600 @1x
+[12:14:29.243] rive  wrote C:/Users/Appu/.gemini/antigravity/scratch/rangaroo-store/rive/rangoo-mascot/build/v2_blink.png
+[12:15:28.594] rive  no scripts to sign, writing unsigned riv
+[12:15:28.633] rive  watermarked: Rangaroo is on a plan with the Rive splash screen. Upgrade to publish without it: https://rive.app/pricing?utm_source=cli&utm_medium=watermark&utm_campaign=cli-upgrade
+[12:15:28.644] rive  published C:/Users/Appu/.gemini/antigravity/scratch/rangaroo-store/public/mascot/rangoo.riv (1517981 bytes, 1045ms, 0 errors, 0 warnings)
