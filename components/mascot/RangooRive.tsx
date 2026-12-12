@@ -1,36 +1,15 @@
 'use client';
 
 import React, {
-  Component,
   useCallback,
   useEffect,
-  useMemo,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
 import Image from 'next/image';
-import {
-  Alignment,
-  Fit,
-  Layout,
-  RuntimeLoader,
-  StateMachineInput,
-  useRive,
-} from '@rive-app/react-canvas';
-
-const RIVE_SRC = '/mascot/rangoo.riv';
-const RIVE_WASM_SRC = '/mascot/rive.wasm';
-const ARTBOARD_NAME = 'Rangoo';
-const STATE_MACHINE_NAME = 'RangooStateMachine';
-
-let wasmConfigured = false;
-function ensureLocalWasmConfigured() {
-  if (typeof window === 'undefined' || wasmConfigured) return;
-  RuntimeLoader.setWasmUrl(RIVE_WASM_SRC);
-  RuntimeLoader.setWasmFallbackUrl(null);
-  wasmConfigured = true;
-}
+import { motion } from 'framer-motion';
 
 function subscribeReducedMotion(callback: () => void) {
   if (typeof window === 'undefined') return () => {};
@@ -40,7 +19,10 @@ function subscribeReducedMotion(callback: () => void) {
 }
 
 function getReducedMotionSnapshot() {
-  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return (
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
 }
 
 function getReducedMotionServerSnapshot() {
@@ -81,269 +63,51 @@ const IMAGE_SIZES: Record<RangooSize, string> = {
   hero: '(max-width: 640px) 300px, (max-width: 1024px) 390px, 440px',
 };
 
-interface FallbackBoundaryProps {
-  onError: () => void;
-  fallback: React.ReactNode;
-  children: React.ReactNode;
-}
+const PARTS = {
+  tail: '/mascot/parts/tail_rainbow.png',
+  torso: '/mascot/parts/torso_overalls.png',
+  armBrush: '/mascot/parts/arm_right_brush.png',
+  armPalette: '/mascot/parts/arm_left_palette.png',
+  earLeft: '/mascot/parts/ear_left.png',
+  earRight: '/mascot/parts/ear_right.png',
+  head: '/mascot/parts/head_base.png',
+} as const;
 
-interface FallbackBoundaryState {
-  hasError: boolean;
-}
+// Measured pure-white eye socket geometry on the 600x600 puppet stage
+const LEFT_EYE = { cx: 261.5, cy: 258.0, rx: 16.9, ry: 19.1 };
+const RIGHT_EYE = { cx: 340.7, cy: 258.0, rx: 16.9, ry: 19.1 };
 
-class RiveCanvasErrorBoundary extends Component<FallbackBoundaryProps, FallbackBoundaryState> {
-  state: FallbackBoundaryState = { hasError: false };
+const SPARKLES = [
+  { cx: 112, cy: 138, r: 9, color: '#4CAF50', star: true },
+  { cx: 488, cy: 132, r: 10, color: '#EC407A', star: true },
+  { cx: 76, cy: 215, r: 7, color: '#FF5722', star: false },
+  { cx: 522, cy: 208, r: 8, color: '#00BCD4', star: false },
+  { cx: 92, cy: 295, r: 7, color: '#FFD54F', star: false },
+  { cx: 516, cy: 292, r: 8, color: '#8E24AA', star: false },
+  { cx: 170, cy: 86, r: 7, color: '#2196F3', star: false },
+  { cx: 432, cy: 84, r: 10, color: '#FFA000', star: true },
+];
 
-  static getDerivedStateFromError(): FallbackBoundaryState {
-    return { hasError: true };
+type ActiveAction = 'tap' | 'add' | 'celebrate' | 'error' | null;
+
+const ACTION_DURATION_MS: Record<Exclude<ActiveAction, null>, number> = {
+  tap: 950,
+  add: 850,
+  celebrate: 1350,
+  error: 900,
+};
+
+function starPath(cx: number, cy: number, outer: number) {
+  const inner = outer * 0.4;
+  let d = '';
+  for (let i = 0; i < 8; i++) {
+    const angle = (i * Math.PI) / 4 - Math.PI / 2;
+    const rad = i % 2 === 0 ? outer : inner;
+    const x = cx + Math.cos(angle) * rad;
+    const y = cy + Math.sin(angle) * rad;
+    d += `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
   }
-
-  componentDidCatch() {
-    this.props.onError();
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return this.props.fallback;
-    }
-    return this.props.children;
-  }
-}
-
-interface InnerCanvasProps {
-  trackCursor: boolean;
-  isCartEmpty: boolean;
-  hasFreeShipping: boolean;
-  triggerEvent: RangooTriggerEvent;
-  triggerKey: number;
-  interactive: boolean;
-  prefersReducedMotion: boolean;
-  isHovering: boolean;
-  tapSequence: number;
-  containerRef: React.RefObject<HTMLDivElement | null>;
-  onLoadError: () => void;
-}
-
-function RangooRiveCanvas({
-  trackCursor,
-  isCartEmpty,
-  hasFreeShipping,
-  triggerEvent,
-  triggerKey,
-  interactive,
-  prefersReducedMotion,
-  isHovering,
-  tapSequence,
-  containerRef,
-  onLoadError,
-}: InnerCanvasProps) {
-  ensureLocalWasmConfigured();
-
-  const layout = useMemo(
-    () =>
-      new Layout({
-        fit: Fit.Contain,
-        alignment: Alignment.Center,
-      }),
-    []
-  );
-
-  const inputsRef = useRef<Record<string, StateMachineInput>>({});
-  const [inputsReady, setInputsReady] = useState(false);
-
-  const { rive, RiveComponent } = useRive(
-    {
-      src: RIVE_SRC,
-      artboard: ARTBOARD_NAME,
-      stateMachines: STATE_MACHINE_NAME,
-      autoplay: true,
-      layout,
-      shouldDisableRiveListeners: true,
-      onLoadError: () => {
-        onLoadError();
-      },
-    },
-    {
-      shouldResizeCanvasToContainer: true,
-    }
-  );
-
-  // Cache StateMachineInput handles once the Rive instance is ready
-  useEffect(() => {
-    if (!rive) return;
-
-    const list = rive.stateMachineInputs(STATE_MACHINE_NAME) || [];
-    const mapped: Record<string, StateMachineInput> = {};
-    for (const input of list) {
-      mapped[input.name] = input;
-    }
-    inputsRef.current = mapped;
-
-    if (mapped.lookX) mapped.lookX.value = 50;
-    if (mapped.lookY) mapped.lookY.value = 50;
-    if (mapped.isHovering) mapped.isHovering.value = false;
-    if (mapped.isCartEmpty) mapped.isCartEmpty.value = false;
-    if (mapped.hasFreeShipping) mapped.hasFreeShipping.value = false;
-
-    const rafId = window.requestAnimationFrame(() => {
-      setInputsReady(list.length > 0);
-    });
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      inputsRef.current = {};
-    };
-  }, [rive]);
-
-  // Respect prefers-reduced-motion dynamically
-  useEffect(() => {
-    if (!rive) return;
-    let rafId: number | null = null;
-    try {
-      if (prefersReducedMotion) {
-        rafId = window.requestAnimationFrame(() => {
-          try {
-            rive.drawFrame();
-            rive.pause();
-          } catch {
-            // Ignore pause errors if cleaned up
-          }
-        });
-      } else {
-        rive.play();
-      }
-    } catch {
-      // Ignore playback state errors
-    }
-    return () => {
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-    };
-  }, [rive, prefersReducedMotion]);
-
-  // Sync boolean state machine inputs
-  useEffect(() => {
-    const input = inputsRef.current.isHovering;
-    if (input) {
-      input.value = interactive ? isHovering : false;
-    }
-  }, [inputsReady, isHovering, interactive]);
-
-  useEffect(() => {
-    const input = inputsRef.current.isCartEmpty;
-    if (input) {
-      input.value = isCartEmpty;
-    }
-  }, [inputsReady, isCartEmpty]);
-
-  useEffect(() => {
-    const input = inputsRef.current.hasFreeShipping;
-    if (input) {
-      input.value = hasFreeShipping;
-    }
-  }, [inputsReady, hasFreeShipping]);
-
-  // Fire tap trigger when user clicks/taps the interactive mascot
-  const prevTapSeqRef = useRef(0);
-  useEffect(() => {
-    if (tapSequence > prevTapSeqRef.current && interactive && !prefersReducedMotion) {
-      prevTapSeqRef.current = tapSequence;
-      inputsRef.current.onTap?.fire();
-    } else {
-      prevTapSeqRef.current = tapSequence;
-    }
-  }, [inputsReady, tapSequence, interactive, prefersReducedMotion]);
-
-  // Fire imperative trigger events (supports repeated triggers via triggerKey)
-  const lastProcessedTriggerRef = useRef<string>('');
-  useEffect(() => {
-    if (!triggerEvent || prefersReducedMotion) {
-      if (!triggerEvent) lastProcessedTriggerRef.current = '';
-      return;
-    }
-    const token = `${triggerEvent}:${triggerKey}`;
-    if (lastProcessedTriggerRef.current === token) return;
-
-    const inputNameMap = {
-      tap: 'onTap',
-      add: 'onAddToCart',
-      celebrate: 'onCelebrate',
-      error: 'onError',
-    } as const;
-
-    const targetInput = inputsRef.current[inputNameMap[triggerEvent]];
-    if (targetInput) {
-      targetInput.fire();
-      lastProcessedTriggerRef.current = token;
-    }
-  }, [inputsReady, triggerEvent, triggerKey, prefersReducedMotion]);
-
-  // Throttled pointermove listener (requestAnimationFrame) for smooth 2D eye & head look tracking
-  useEffect(() => {
-    const resetLook = () => {
-      if (inputsRef.current.lookX) inputsRef.current.lookX.value = 50;
-      if (inputsRef.current.lookY) inputsRef.current.lookY.value = 50;
-    };
-
-    if (!trackCursor || prefersReducedMotion || !inputsReady) {
-      resetLook();
-      return;
-    }
-
-    let rafId: number | null = null;
-    let latestX = 0;
-    let latestY = 0;
-
-    const updateLook = () => {
-      rafId = null;
-      const el = containerRef.current;
-      const lookX = inputsRef.current.lookX;
-      const lookY = inputsRef.current.lookY;
-      if (!el || !lookX || !lookY) return;
-
-      const rect = el.getBoundingClientRect();
-      const centerX = rect.left + rect.width / 2;
-      const centerY = rect.top + rect.height / 2;
-      const rangeX = Math.max(window.innerWidth * 0.45, 240);
-      const rangeY = Math.max(window.innerHeight * 0.45, 240);
-
-      lookX.value = Math.min(100, Math.max(0, 50 + ((latestX - centerX) / rangeX) * 50));
-      lookY.value = Math.min(100, Math.max(0, 50 + ((latestY - centerY) / rangeY) * 50));
-    };
-
-    const handlePointerMove = (e: PointerEvent) => {
-      latestX = e.clientX;
-      latestY = e.clientY;
-      if (rafId === null) {
-        rafId = window.requestAnimationFrame(updateLook);
-      }
-    };
-
-    const handlePointerLeave = () => {
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-      resetLook();
-    };
-
-    window.addEventListener('pointermove', handlePointerMove, { passive: true });
-    document.addEventListener('mouseleave', handlePointerLeave);
-
-    return () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      document.removeEventListener('mouseleave', handlePointerLeave);
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-      }
-    };
-  }, [inputsReady, trackCursor, prefersReducedMotion, containerRef]);
-
-  return (
-    <RiveComponent
-      className="w-full h-full block pointer-events-none select-none"
-      aria-hidden="true"
-    />
-  );
+  return `${d}Z`;
 }
 
 export default function RangooRive({
@@ -360,25 +124,172 @@ export default function RangooRive({
   className = '',
   ariaLabel = 'Rangoo the Kangaroo Artist Mascot',
 }: RangooRiveProps) {
+  const uid = useId().replace(/:/g, '');
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const headLookRef = useRef<HTMLDivElement | null>(null);
+  const leftPupilRef = useRef<SVGGElement | null>(null);
+  const rightPupilRef = useRef<SVGGElement | null>(null);
+  const actionTimerRef = useRef<number | null>(null);
+  const blinkTimerRef = useRef<number | null>(null);
+  const lastTriggerTokenRef = useRef<string>('');
+  const latestLookRef = useRef({ x: 0, y: 0 });
+
   const prefersReducedMotion = useSyncExternalStore(
     subscribeReducedMotion,
     getReducedMotionSnapshot,
     getReducedMotionServerSnapshot
   );
+
   const [hasLoadError, setHasLoadError] = useState(false);
   const [isHovering, setIsHovering] = useState(false);
-  const [tapSequence, setTapSequence] = useState(0);
+  const [isBlinking, setIsBlinking] = useState(false);
+  const [action, setAction] = useState<ActiveAction>(null);
+  const [actionSeq, setActionSeq] = useState(0);
 
-  const handleLoadError = useCallback(() => {
-    setHasLoadError(true);
+  const startAction = useCallback(
+    (next: Exclude<ActiveAction, null>) => {
+      if (prefersReducedMotion) return;
+      if (actionTimerRef.current !== null) {
+        window.clearTimeout(actionTimerRef.current);
+      }
+      setAction(next);
+      setActionSeq((prev) => prev + 1);
+      actionTimerRef.current = window.setTimeout(() => {
+        setAction(null);
+        actionTimerRef.current = null;
+      }, ACTION_DURATION_MS[next]);
+    },
+    [prefersReducedMotion]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (actionTimerRef.current !== null) {
+        window.clearTimeout(actionTimerRef.current);
+      }
+    };
   }, []);
+
+  // Respond to imperative triggerEvent / triggerKey changes
+  useEffect(() => {
+    if (!triggerEvent || prefersReducedMotion) {
+      if (!triggerEvent) lastTriggerTokenRef.current = '';
+      return;
+    }
+    const token = `${triggerEvent}:${triggerKey}`;
+    if (lastTriggerTokenRef.current === token) return;
+    lastTriggerTokenRef.current = token;
+    const rafId = window.requestAnimationFrame(() => {
+      startAction(triggerEvent);
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [triggerEvent, triggerKey, prefersReducedMotion, startAction]);
+
+  // Natural randomized blinking every 3-5s
+  useEffect(() => {
+    if (prefersReducedMotion) {
+      return;
+    }
+    let innerTimer: number | null = null;
+    const scheduleBlink = () => {
+      const delay = 3000 + Math.random() * 2000;
+      blinkTimerRef.current = window.setTimeout(() => {
+        setIsBlinking(true);
+        innerTimer = window.setTimeout(() => {
+          setIsBlinking(false);
+          scheduleBlink();
+        }, 160);
+      }, delay);
+    };
+    scheduleBlink();
+    return () => {
+      if (blinkTimerRef.current !== null) window.clearTimeout(blinkTimerRef.current);
+      if (innerTimer !== null) window.clearTimeout(innerTimer);
+    };
+  }, [prefersReducedMotion]);
+
+  // Apply pupil & subtle head offset directly to DOM nodes (zero React re-renders)
+  const applyLookTransform = useCallback(
+    (nx: number, ny: number) => {
+      const clampedX = Math.max(-1, Math.min(1, nx));
+      const clampedY = Math.max(-1, Math.min(1, ny));
+      const px = (clampedX * 5.6).toFixed(2);
+      const py = (clampedY * 4.8).toFixed(2);
+      const tx = `translate(${px}, ${py})`;
+      leftPupilRef.current?.setAttribute('transform', tx);
+      rightPupilRef.current?.setAttribute('transform', tx);
+      if (headLookRef.current) {
+        const rot = (clampedX * 3.2).toFixed(2);
+        const hx = (clampedX * 3.2).toFixed(2);
+        const hy = (clampedY * 2.2).toFixed(2);
+        headLookRef.current.style.transform = `translate(${hx}px, ${hy}px) rotate(${rot}deg)`;
+      }
+    },
+    []
+  );
+
+  // Smooth rAF-throttled pointermove tracking
+  useEffect(() => {
+    if (!trackCursor || prefersReducedMotion) {
+      applyLookTransform(isCartEmpty ? 0.3 : 0, isCartEmpty ? -0.45 : 0);
+      return;
+    }
+
+    let rafId: number | null = null;
+    let clientX = 0;
+    let clientY = 0;
+
+    const flush = () => {
+      rafId = null;
+      const el = containerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const rangeX = Math.max(window.innerWidth * 0.42, 220);
+      const rangeY = Math.max(window.innerHeight * 0.42, 220);
+      const nx = (clientX - cx) / rangeX;
+      const ny = (clientY - cy) / rangeY;
+      latestLookRef.current = { x: nx, y: ny };
+      applyLookTransform(nx, ny);
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      clientX = e.clientX;
+      clientY = e.clientY;
+      if (rafId === null) rafId = window.requestAnimationFrame(flush);
+    };
+
+    const onPointerLeave = () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      applyLookTransform(isCartEmpty ? 0.3 : 0, isCartEmpty ? -0.45 : 0);
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    document.addEventListener('mouseleave', onPointerLeave);
+
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('mouseleave', onPointerLeave);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [trackCursor, prefersReducedMotion, isCartEmpty, applyLookTransform]);
+
+  // Glance up-right when cart is empty (when not tracking cursor or reduced motion)
+  useEffect(() => {
+    if (!trackCursor && !prefersReducedMotion) {
+      applyLookTransform(isCartEmpty ? 0.32 : 0, isCartEmpty ? -0.48 : 0);
+    }
+  }, [isCartEmpty, trackCursor, prefersReducedMotion, applyLookTransform]);
 
   const handleActivate = useCallback(() => {
     if (!interactive) return;
-    setTapSequence((prev) => prev + 1);
+    startAction('tap');
     onTap?.();
-  }, [interactive, onTap]);
+  }, [interactive, onTap, startAction]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -390,6 +301,26 @@ export default function RangooRive({
     },
     [interactive, handleActivate]
   );
+
+  const handlePartError = useCallback(() => {
+    setHasLoadError(true);
+  }, []);
+
+  const isExcited = hasFreeShipping || action === 'celebrate';
+  const showSparkles =
+    !prefersReducedMotion && (action === 'tap' || action === 'add' || action === 'celebrate');
+  const isWinkingLeft = !prefersReducedMotion && action === 'tap';
+  const isWideEyes = !prefersReducedMotion && action === 'error';
+  const blinkScaleY = !prefersReducedMotion && isBlinking && !isWinkingLeft ? 1 : 0;
+
+  const bubblePositionClasses =
+    bubblePosition === 'left'
+      ? 'right-full mr-3 top-1/2 -translate-y-1/2 max-w-[210px]'
+      : bubblePosition === 'right'
+        ? 'left-full ml-3 top-1/2 -translate-y-1/2 max-w-[210px]'
+        : size === 'hero'
+          ? 'top-0 sm:top-1 left-1/2 -translate-x-1/2 max-w-[260px] w-max'
+          : 'bottom-full mb-2 left-1/2 -translate-x-1/2 max-w-[240px]';
 
   const fallbackImage = (
     <div className="relative w-full h-full flex items-center justify-center">
@@ -406,14 +337,93 @@ export default function RangooRive({
     </div>
   );
 
-  const bubblePositionClasses =
-    bubblePosition === 'left'
-      ? 'right-full mr-3 top-1/2 -translate-y-1/2 max-w-[210px]'
-      : bubblePosition === 'right'
-        ? 'left-full ml-3 top-1/2 -translate-y-1/2 max-w-[210px]'
-        : size === 'hero'
-          ? 'top-0 sm:top-1 left-1/2 -translate-x-1/2 max-w-[260px] w-max'
-          : 'bottom-full mb-2 left-1/2 -translate-x-1/2 max-w-[240px]';
+  // Jump / squash-and-stretch keyframes for jump_rig
+  const rigAnimate = prefersReducedMotion
+    ? undefined
+    : action === 'celebrate'
+      ? {
+          y: [0, 6, -42, 4, -18, 0],
+          scaleX: [1, 1.1, 0.94, 1.07, 0.97, 1],
+          scaleY: [1, 0.9, 1.07, 0.93, 1.03, 1],
+        }
+      : action === 'tap'
+        ? {
+            y: [0, 5, -34, 4, 0],
+            scaleX: [1, 1.08, 0.94, 1.05, 1],
+            scaleY: [1, 0.92, 1.07, 0.95, 1],
+          }
+        : action === 'add'
+          ? {
+              y: [0, 4, -22, 2, 0],
+              scaleX: [1, 1.06, 0.95, 1.03, 1],
+              scaleY: [1, 0.94, 1.06, 0.97, 1],
+            }
+          : action === 'error'
+            ? { y: [0, -10, 0], scaleY: [1, 1.04, 1] }
+            : { y: 0, scaleX: 1, scaleY: 1 };
+
+  const rigTransition =
+    action === 'celebrate'
+      ? { duration: 1.15, ease: 'easeInOut' as const }
+      : action === 'tap'
+        ? { duration: 0.78, ease: 'easeInOut' as const }
+        : action === 'add'
+          ? { duration: 0.68, ease: 'easeInOut' as const }
+          : action === 'error'
+            ? { duration: 0.35, ease: 'easeOut' as const }
+            : { duration: 0.25 };
+
+  const shadowAnimate = prefersReducedMotion
+    ? undefined
+    : action === 'celebrate'
+      ? { scaleX: [1, 1.08, 0.66, 1.04, 0.85, 1], opacity: [1, 1, 0.45, 0.95, 0.75, 1] }
+      : action === 'tap'
+        ? { scaleX: [1, 1.06, 0.74, 1.03, 1], opacity: [1, 1, 0.55, 0.95, 1] }
+        : action === 'add'
+          ? { scaleX: [1, 1.04, 0.82, 1], opacity: [1, 1, 0.7, 1] }
+          : { scaleX: 1, opacity: 1 };
+
+  // Paintbrush arm wave / flourish
+  const brushAnimate = prefersReducedMotion
+    ? undefined
+    : action === 'celebrate'
+      ? { rotate: [0, -24, 14, -22, 10, 0] }
+      : action === 'tap'
+        ? { rotate: [0, -22, 16, -6, 0] }
+        : action === 'add'
+          ? { rotate: [0, 18, -10, 0] }
+          : isHovering && interactive
+            ? { rotate: [-14, 12, -14] }
+            : { rotate: [-1.5, 2, -1.5] };
+
+  const brushTransition =
+    action === 'celebrate'
+      ? { duration: 1.05, ease: 'easeInOut' as const }
+      : action === 'tap'
+        ? { duration: 0.72, ease: 'easeInOut' as const }
+        : action === 'add'
+          ? { duration: 0.6, ease: 'easeInOut' as const }
+          : isHovering && interactive
+            ? { duration: 0.75, repeat: Infinity, ease: 'easeInOut' as const }
+            : { duration: 2.6, repeat: Infinity, ease: 'easeInOut' as const };
+
+  // Ear angles for perk/droop/twitch
+  const earLeftBase =
+    isHovering && interactive
+      ? 5
+      : isCartEmpty || action === 'error'
+        ? -10
+        : hasFreeShipping
+          ? 6
+          : 0;
+  const earRightBase =
+    isHovering && interactive
+      ? -5
+      : isCartEmpty || action === 'error'
+        ? 10
+        : hasFreeShipping
+          ? -6
+          : 0;
 
   return (
     <div
@@ -451,21 +461,429 @@ export default function RangooRive({
       {hasLoadError ? (
         fallbackImage
       ) : (
-        <RiveCanvasErrorBoundary onError={handleLoadError} fallback={fallbackImage}>
-          <RangooRiveCanvas
-            trackCursor={trackCursor}
-            isCartEmpty={isCartEmpty}
-            hasFreeShipping={hasFreeShipping}
-            triggerEvent={triggerEvent}
-            triggerKey={triggerKey}
-            interactive={interactive}
-            prefersReducedMotion={prefersReducedMotion}
-            isHovering={isHovering}
-            tapSequence={tapSequence}
-            containerRef={containerRef}
-            onLoadError={handleLoadError}
+        <div className="relative w-full h-full aspect-square overflow-visible pointer-events-none">
+          {/* Paint Sparkles Burst Overlay */}
+          {showSparkles && (
+            <motion.svg
+              key={`sparkles-${actionSeq}`}
+              viewBox="0 0 600 600"
+              className="absolute inset-0 w-full h-full z-20 pointer-events-none overflow-visible"
+              initial={{ opacity: 0, scale: 0.65, rotate: 0 }}
+              animate={{ opacity: [0, 1, 1, 0], scale: [0.65, 1.08, 1.15, 1.02], rotate: [0, 12, 22] }}
+              transition={{ duration: action === 'celebrate' ? 1.2 : 0.85, ease: 'easeOut' }}
+              aria-hidden="true"
+            >
+              {SPARKLES.map((sp, i) =>
+                sp.star ? (
+                  <path key={i} d={starPath(sp.cx, sp.cy, sp.r)} fill={sp.color} />
+                ) : (
+                  <circle key={i} cx={sp.cx} cy={sp.cy} r={sp.r} fill={sp.color} />
+                )
+              )}
+            </motion.svg>
+          )}
+
+          {/* Ground Shadow */}
+          <motion.div
+            aria-hidden="true"
+            animate={shadowAnimate}
+            transition={rigTransition}
+            style={{
+              left: '30.33%',
+              top: '88.8%',
+              width: '39.33%',
+              height: '5%',
+              background: 'radial-gradient(ellipse at center, rgba(74,37,17,0.22) 0%, rgba(74,37,17,0.06) 65%, transparent 100%)',
+            }}
+            className="absolute rounded-full z-0"
           />
-        </RiveCanvasErrorBoundary>
+
+          {/* Jump / Squash-Stretch Root pivoted at ground feet center */}
+          <motion.div
+            key={action ? `rig-${action}-${actionSeq}` : 'rig-idle'}
+            animate={rigAnimate}
+            transition={rigTransition}
+            style={{ transformOrigin: '50% 90.33%' }}
+            className="absolute inset-0 w-full h-full z-10"
+          >
+            {/* LAYER 1 (Back): Fluffy Rainbow Tail */}
+            <motion.img
+              src={PARTS.tail}
+              alt=""
+              draggable={false}
+              onError={handlePartError}
+              animate={
+                prefersReducedMotion
+                  ? undefined
+                  : { rotate: isExcited ? [-8, 11, -8] : [-3.5, 5, -3.5] }
+              }
+              transition={
+                prefersReducedMotion
+                  ? undefined
+                  : {
+                      duration: isExcited ? 0.72 : 2.1,
+                      repeat: Infinity,
+                      ease: 'easeInOut',
+                    }
+              }
+              style={{
+                left: '53.24%',
+                top: '48.03%',
+                width: '31.60%',
+                height: '38.00%',
+                transformOrigin: '14% 78%',
+              }}
+              className="absolute max-w-none"
+            />
+
+            {/* LAYER 3 (Behind torso straps for seamless shoulder join): Right Arm holding Rainbow Paintbrush */}
+            <motion.img
+              src={PARTS.armBrush}
+              alt=""
+              draggable={false}
+              onError={handlePartError}
+              animate={brushAnimate}
+              transition={brushTransition}
+              style={{
+                left: '13.05%',
+                top: '44.17%',
+                width: '32.52%',
+                height: '36.00%',
+                transformOrigin: '88% 56%',
+              }}
+              className="absolute max-w-none"
+            />
+
+            {/* LAYER 3 (Behind torso straps): Left Arm holding Wooden Paint Palette */}
+            <motion.img
+              src={PARTS.armPalette}
+              alt=""
+              draggable={false}
+              onError={handlePartError}
+              animate={
+                prefersReducedMotion
+                  ? undefined
+                  : { rotate: [-1.5, 3, -1.5], y: ['0%', '1.2%', '0%'] }
+              }
+              transition={
+                prefersReducedMotion
+                  ? undefined
+                  : { duration: 3.1, repeat: Infinity, ease: 'easeInOut' }
+              }
+              style={{
+                left: '53.81%',
+                top: '56.84%',
+                width: '32.30%',
+                height: '22.04%',
+                transformOrigin: '14% 34%',
+              }}
+              className="absolute max-w-none"
+            />
+
+            {/* LAYER 2: Torso, Denim Overalls & Feet (subtle vertical chest breathing, feet planted) */}
+            <motion.img
+              src={PARTS.torso}
+              alt=""
+              draggable={false}
+              onError={handlePartError}
+              animate={
+                prefersReducedMotion
+                  ? undefined
+                  : { scaleY: [1, 1.022, 1], scaleX: [1, 0.992, 1] }
+              }
+              transition={
+                prefersReducedMotion
+                  ? undefined
+                  : { duration: 3.0, repeat: Infinity, ease: 'easeInOut' }
+              }
+              style={{
+                left: '32.32%',
+                top: '51.62%',
+                width: '35.36%',
+                height: '39.00%',
+                transformOrigin: '50% 95%',
+              }}
+              className="absolute max-w-none"
+            />
+
+            {/* LAYER 5: Head Rig (neck pivot) */}
+            <motion.div
+              animate={
+                prefersReducedMotion
+                  ? undefined
+                  : action === 'error'
+                    ? { rotate: [0, -7.5, 7.5, -5, 3, 0], y: '0%' }
+                    : isCartEmpty
+                      ? { rotate: [-6, -8, -6], y: ['0%', '-0.5%', '0%'] }
+                      : isHovering && interactive
+                        ? { rotate: [-2.2, 2.2, -2.2], y: ['0%', '-0.6%', '0%'] }
+                        : { rotate: 0, y: ['0%', '-0.6%', '0%'] }
+              }
+              transition={
+                action === 'error'
+                  ? { duration: 0.72, ease: 'easeInOut' }
+                  : isHovering && interactive
+                    ? { duration: 0.9, repeat: Infinity, ease: 'easeInOut' }
+                    : { duration: 3.0, repeat: Infinity, ease: 'easeInOut' }
+              }
+              style={{ transformOrigin: '50% 57.33%' }}
+              className="absolute inset-0 w-full h-full"
+            >
+              {/* Pointer-tracking head micro-tilt layer */}
+              <div
+                ref={headLookRef}
+                style={{
+                  transformOrigin: '50% 57.33%',
+                  transition: trackCursor ? 'transform 60ms linear' : 'transform 220ms ease-out',
+                }}
+                className="absolute inset-0 w-full h-full"
+              >
+                {/* LAYER 4 (Behind head): Left Ear */}
+                <motion.img
+                  src={PARTS.earLeft}
+                  alt=""
+                  draggable={false}
+                  onError={handlePartError}
+                  animate={
+                    prefersReducedMotion
+                      ? undefined
+                      : { rotate: [earLeftBase, earLeftBase, earLeftBase - 5.5, earLeftBase] }
+                  }
+                  transition={
+                    prefersReducedMotion
+                      ? undefined
+                      : {
+                          duration: 4.4,
+                          repeat: Infinity,
+                          times: [0, 0.72, 0.8, 0.9],
+                          ease: 'easeInOut',
+                        }
+                  }
+                  style={{
+                    left: '29.02%',
+                    top: '16.81%',
+                    width: '17.93%',
+                    height: '22.58%',
+                    transformOrigin: '78% 85%',
+                  }}
+                  className="absolute max-w-none"
+                />
+
+                {/* LAYER 4 (Behind head): Right Ear */}
+                <motion.img
+                  src={PARTS.earRight}
+                  alt=""
+                  draggable={false}
+                  onError={handlePartError}
+                  animate={
+                    prefersReducedMotion
+                      ? undefined
+                      : { rotate: [earRightBase, earRightBase, earRightBase + 5.5, earRightBase] }
+                  }
+                  transition={
+                    prefersReducedMotion
+                      ? undefined
+                      : {
+                          duration: 4.9,
+                          repeat: Infinity,
+                          delay: 1.4,
+                          times: [0, 0.7, 0.78, 0.88],
+                          ease: 'easeInOut',
+                        }
+                  }
+                  style={{
+                    left: '53.06%',
+                    top: '16.81%',
+                    width: '17.93%',
+                    height: '22.58%',
+                    transformOrigin: '22% 85%',
+                  }}
+                  className="absolute max-w-none"
+                />
+
+                {/* Head Base PNG (cleaned version with pure-white eye sockets) */}
+                <img
+                  src={PARTS.head}
+                  alt=""
+                  draggable={false}
+                  onError={handlePartError}
+                  style={{
+                    left: '34.00%',
+                    top: '24.03%',
+                    width: '32.01%',
+                    height: '37.00%',
+                    transformOrigin: '50% 90%',
+                  }}
+                  className="absolute max-w-none"
+                />
+
+                {/* Aligned SVG Live Eye Overlay (cursor-tracking pupils, blink, cheeky wink, startled error) */}
+                <svg
+                  viewBox="0 0 600 600"
+                  className="absolute inset-0 w-full h-full pointer-events-none overflow-visible"
+                  aria-hidden="true"
+                >
+                  <defs>
+                    <clipPath id={`${uid}-clip-l`}>
+                      <ellipse cx={LEFT_EYE.cx} cy={LEFT_EYE.cy} rx={LEFT_EYE.rx} ry={LEFT_EYE.ry} />
+                    </clipPath>
+                    <clipPath id={`${uid}-clip-r`}>
+                      <ellipse cx={RIGHT_EYE.cx} cy={RIGHT_EYE.cy} rx={RIGHT_EYE.rx} ry={RIGHT_EYE.ry} />
+                    </clipPath>
+                    <linearGradient id={`${uid}-iris`} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#3B1D0A" />
+                      <stop offset="100%" stopColor="#7D4118" />
+                    </linearGradient>
+                    <linearGradient id={`${uid}-lid`} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#FFAA3C" />
+                      <stop offset="100%" stopColor="#FE9D30" />
+                    </linearGradient>
+                  </defs>
+
+                  {/* Left Eye Pupil (clipped to pure-white socket) */}
+                  <g clipPath={`url(#${uid}-clip-l)`}>
+                    <g ref={leftPupilRef}>
+                      <motion.g
+                        animate={{ scale: isWideEyes ? 0.72 : 1 }}
+                        transition={{ duration: 0.14 }}
+                        style={{ transformOrigin: `${LEFT_EYE.cx}px ${LEFT_EYE.cy}px` }}
+                      >
+                        <ellipse
+                          cx={LEFT_EYE.cx}
+                          cy={LEFT_EYE.cy}
+                          rx={11.8}
+                          ry={13.5}
+                          fill={`url(#${uid}-iris)`}
+                        />
+                        <ellipse
+                          cx={LEFT_EYE.cx}
+                          cy={LEFT_EYE.cy}
+                          rx={8.2}
+                          ry={9.7}
+                          fill="#1E0E07"
+                        />
+                        <circle cx={LEFT_EYE.cx - 4.2} cy={LEFT_EYE.cy - 4.8} r={3.7} fill="#FFFFFF" />
+                        <circle cx={LEFT_EYE.cx + 3.5} cy={LEFT_EYE.cy + 4.6} r={1.8} fill="#FFFFFF" />
+                      </motion.g>
+                    </g>
+                  </g>
+
+                  {/* Right Eye Pupil (clipped to pure-white socket) */}
+                  <g clipPath={`url(#${uid}-clip-r)`}>
+                    <g ref={rightPupilRef}>
+                      <motion.g
+                        animate={{ scale: isWideEyes ? 0.72 : 1 }}
+                        transition={{ duration: 0.14 }}
+                        style={{ transformOrigin: `${RIGHT_EYE.cx}px ${RIGHT_EYE.cy}px` }}
+                      >
+                        <ellipse
+                          cx={RIGHT_EYE.cx}
+                          cy={RIGHT_EYE.cy}
+                          rx={11.8}
+                          ry={13.5}
+                          fill={`url(#${uid}-iris)`}
+                        />
+                        <ellipse
+                          cx={RIGHT_EYE.cx}
+                          cy={RIGHT_EYE.cy}
+                          rx={8.2}
+                          ry={9.7}
+                          fill="#1E0E07"
+                        />
+                        <circle cx={RIGHT_EYE.cx - 4.2} cy={RIGHT_EYE.cy - 4.8} r={3.7} fill="#FFFFFF" />
+                        <circle cx={RIGHT_EYE.cx + 3.5} cy={RIGHT_EYE.cy + 4.6} r={1.8} fill="#FFFFFF" />
+                      </motion.g>
+                    </g>
+                  </g>
+
+                  {/* Natural Blinking Eyelids (full socket coverage in matched warm orange fur) */}
+                  <motion.g
+                    initial={false}
+                    animate={{ opacity: blinkScaleY > 0 ? 1 : 0, scaleY: blinkScaleY > 0 ? 1 : 0.1 }}
+                    transition={{ duration: 0.08 }}
+                    style={{ transformOrigin: `${LEFT_EYE.cx}px ${LEFT_EYE.cy}px` }}
+                  >
+                    <ellipse
+                      cx={LEFT_EYE.cx}
+                      cy={LEFT_EYE.cy}
+                      rx={21}
+                      ry={23}
+                      fill={`url(#${uid}-lid)`}
+                    />
+                    <path
+                      d={`M${LEFT_EYE.cx - 14.5},${LEFT_EYE.cy + 3} Q${LEFT_EYE.cx},${LEFT_EYE.cy + 10.5} ${LEFT_EYE.cx + 14.5},${LEFT_EYE.cy + 3}`}
+                      fill="none"
+                      stroke="#4A2511"
+                      strokeWidth={3.8}
+                      strokeLinecap="round"
+                    />
+                  </motion.g>
+                  <motion.g
+                    initial={false}
+                    animate={{ opacity: blinkScaleY > 0 ? 1 : 0, scaleY: blinkScaleY > 0 ? 1 : 0.1 }}
+                    transition={{ duration: 0.08 }}
+                    style={{ transformOrigin: `${RIGHT_EYE.cx}px ${RIGHT_EYE.cy}px` }}
+                  >
+                    <ellipse
+                      cx={RIGHT_EYE.cx}
+                      cy={RIGHT_EYE.cy}
+                      rx={21}
+                      ry={23}
+                      fill={`url(#${uid}-lid)`}
+                    />
+                    <path
+                      d={`M${RIGHT_EYE.cx - 14.5},${RIGHT_EYE.cy + 3} Q${RIGHT_EYE.cx},${RIGHT_EYE.cy + 10.5} ${RIGHT_EYE.cx + 14.5},${RIGHT_EYE.cy + 3}`}
+                      fill="none"
+                      stroke="#4A2511"
+                      strokeWidth={3.8}
+                      strokeLinecap="round"
+                    />
+                  </motion.g>
+
+                  {/* Playful Cheeky Wink (left eye on tap) */}
+                  <motion.g
+                    initial={false}
+                    animate={{ opacity: isWinkingLeft ? 1 : 0 }}
+                    transition={{ duration: 0.1 }}
+                  >
+                    <ellipse
+                      cx={LEFT_EYE.cx}
+                      cy={LEFT_EYE.cy}
+                      rx={21}
+                      ry={23}
+                      fill={`url(#${uid}-lid)`}
+                    />
+                    <path
+                      d={`M${LEFT_EYE.cx - 13.5},${LEFT_EYE.cy + 5} Q${LEFT_EYE.cx},${LEFT_EYE.cy - 6.5} ${LEFT_EYE.cx + 13.5},${LEFT_EYE.cy + 5}`}
+                      fill="none"
+                      stroke="#4A2511"
+                      strokeWidth={4.2}
+                      strokeLinecap="round"
+                    />
+                  </motion.g>
+
+                  {/* Subtle Surprised "O" Mouth Overlay (only shown on onError) */}
+                  <motion.g
+                    initial={false}
+                    animate={{ opacity: isWideEyes ? 1 : 0 }}
+                    transition={{ duration: 0.1 }}
+                  >
+                    <ellipse cx={300} cy={310} rx={23} ry={16} fill="#FFE8C2" />
+                    <ellipse
+                      cx={300}
+                      cy={311}
+                      rx={8}
+                      ry={9.5}
+                      fill="#4A1A1A"
+                      stroke="#4A2511"
+                      strokeWidth={2.8}
+                    />
+                  </motion.g>
+                </svg>
+              </div>
+            </motion.div>
+          </motion.div>
+        </div>
       )}
     </div>
   );

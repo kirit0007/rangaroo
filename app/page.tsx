@@ -138,7 +138,7 @@ export default function HomePage() {
               <div className="absolute inset-4 rounded-full bg-gradient-to-tr from-[#FF5722]/15 via-[#FFA000]/15 to-transparent blur-2xl -z-10" />
 
               {/* Floating Ambient Badge */}
-              <div className="absolute top-12 -right-2 sm:-right-6 z-20 bg-white px-4 py-2.5 rounded-2xl shadow-sm border border-[#EFE8DE] flex items-center gap-3 select-none pointer-events-none">
+              <div className="absolute bottom-6 -right-2 sm:-right-4 z-20 bg-white px-4 py-2.5 rounded-2xl shadow-sm border border-[#EFE8DE] flex items-center gap-3 select-none pointer-events-none">
                 <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-lg">
                   🍃
                 </div>
