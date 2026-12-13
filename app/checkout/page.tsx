@@ -13,6 +13,29 @@ import toast from 'react-hot-toast';
 import FreeShippingBar from '@/components/storefront/FreeShippingBar';
 import RangooRive, { RangooTriggerEvent } from '@/components/mascot/RangooRive';
 
+function CheckoutItemThumbnail({ src, alt }: { src?: string; alt: string }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const resolvedSrc = src && src !== failedSrc ? src : '/logo.png';
+
+  return (
+    <div className="relative w-12 h-12 rounded-lg bg-white overflow-hidden shrink-0 border border-gray-200">
+      <Image
+        src={resolvedSrc}
+        alt={alt}
+        fill
+        sizes="48px"
+        className="object-cover"
+        unoptimized
+        onError={() => {
+          if (src && failedSrc !== src) {
+            setFailedSrc(src);
+          }
+        }}
+      />
+    </div>
+  );
+}
+
 export default function CheckoutPage() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
@@ -53,6 +76,7 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     setMounted(true);
+    useAdminStore.getState().fetchProducts();
     if (storeAppliedCoupon) {
       setCouponCode(storeAppliedCoupon.code);
       setAppliedCoupon(storeAppliedCoupon);
@@ -249,6 +273,7 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           items: items.map((it: any) => ({
             productId: it.productId || it.id,
+            slug: it.slug || undefined,
             quantity: Number(it.quantity) || 1,
           })),
           couponCode: appliedCoupon?.code || null,
@@ -625,15 +650,7 @@ export default function CheckoutPage() {
                           className="flex items-center justify-between gap-3 p-3 rounded-xl bg-gray-50 border border-gray-100 text-xs sm:text-sm"
                         >
                           <div className="flex items-center gap-3">
-                            <div className="relative w-12 h-12 rounded-lg bg-white overflow-hidden shrink-0 border border-gray-200">
-                              <Image
-                                src={it.image || '/logo.png'}
-                                alt={it.name}
-                                fill
-                                className="object-cover"
-                                unoptimized
-                              />
-                            </div>
+                            <CheckoutItemThumbnail src={it.image} alt={it.name} />
                             <div>
                               <p className="font-bold text-gray-900 line-clamp-1">{it.name}</p>
                               <p className="text-xs text-gray-500 font-mono">Qty: {it.quantity || 1}</p>

@@ -5,6 +5,9 @@ import { persist } from 'zustand/middleware';
 import { Coupon, Order, Product } from '@/types';
 import { products as initialProducts } from '@/data/products';
 import { getAdminAuthHeaders } from '@/lib/admin/useAdminSession';
+import { useCartStore } from '@/store/cartStore';
+
+let productsFetchInFlight: Promise<void> | null = null;
 
 export interface SiteSettings {
   storeName: string;
@@ -29,11 +32,13 @@ interface AdminStore {
   coupons: Coupon[];
   orders: Order[];
   products: Product[];
+  productsLoadedFromDb: boolean;
 
   fetchSiteSettings: () => Promise<void>;
   updateSiteSettings: (settings: Partial<SiteSettings>) => Promise<boolean>;
 
   fetchCoupons: () => Promise<void>;
+  fetchProducts: (force?: boolean) => Promise<void>;
   addCoupon: (coupon: Coupon) => Promise<boolean>;
   removeCoupon: (code: string) => Promise<boolean>;
   getCoupon: (code: string) => Coupon | undefined;
@@ -211,6 +216,36 @@ export const useAdminStore = create<AdminStore>()(
       coupons: defaultCoupons,
       orders: defaultOrders,
       products: initialProducts,
+      productsLoadedFromDb: false,
+
+      fetchProducts: async (force = false) => {
+        if (!force && get().productsLoadedFromDb) return;
+        if (productsFetchInFlight) return productsFetchInFlight;
+
+        productsFetchInFlight = (async () => {
+          try {
+            const res = await fetch('/api/products', { cache: 'no-store' });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (Array.isArray(data.products) && data.products.length > 0) {
+              const dbIds = new Set(data.products.map((p: Product) => p.id));
+              const dbSlugs = new Set(data.products.map((p: Product) => p.slug).filter(Boolean));
+              const remainingLocal = initialProducts.filter(
+                (p) => !dbIds.has(p.id) && !dbSlugs.has(p.slug)
+              );
+              const merged = [...data.products, ...remainingLocal];
+              set({ products: merged, productsLoadedFromDb: true });
+              useCartStore.getState().reconcileProducts(data.products);
+            }
+          } catch (err) {
+            console.error('Error syncing products:', err);
+          } finally {
+            productsFetchInFlight = null;
+          }
+        })();
+
+        return productsFetchInFlight;
+      },
 
       fetchSiteSettings: async () => {
         try {

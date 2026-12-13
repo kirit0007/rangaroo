@@ -23,9 +23,13 @@ export default function CartDrawer() {
   const setGiftMessage = useCartStore((state) => state.setGiftMessage);
   const appliedCoupon = useCartStore((state) => state.appliedCoupon);
   const setAppliedCoupon = useCartStore((state) => state.setAppliedCoupon);
+  const reconcileProducts = useCartStore((state) => state.reconcileProducts);
   const getCoupon = useAdminStore((state) => state.getCoupon);
+  const productsLoadedFromDb = useAdminStore((state) => state.productsLoadedFromDb);
+  const adminProducts = useAdminStore((state) => state.products);
 
   const [mounted, setMounted] = useState(false);
+  const [failedThumbs, setFailedThumbs] = useState<Record<string, boolean>>({});
   const [couponInput, setCouponInput] = useState('');
   const [mascotTrigger, setMascotTrigger] = useState<RangooTriggerEvent>(null);
   const [mascotTriggerKey, setMascotTriggerKey] = useState(0);
@@ -33,7 +37,14 @@ export default function CartDrawer() {
 
   useEffect(() => {
     setMounted(true);
+    useAdminStore.getState().fetchProducts();
   }, []);
+
+  useEffect(() => {
+    if (productsLoadedFromDb && adminProducts.length > 0) {
+      reconcileProducts(adminProducts);
+    }
+  }, [productsLoadedFromDb, adminProducts, reconcileProducts]);
 
   const freeShippingThreshold = useAdminStore((state) => state.siteSettings?.freeShippingThreshold) || 499;
 
@@ -261,13 +272,13 @@ export default function CartDrawer() {
                         {/* Thumbnail */}
                         <div className="relative w-20 h-20 sm:w-22 sm:h-22 rounded-xl bg-[#FFFDF9] border border-[#EFE8DE] overflow-hidden shrink-0">
                           <Image
-                            src={item.image || '/logo.png'}
+                            src={!failedThumbs[id] && item.image ? item.image : '/logo.png'}
                             alt={item.name}
                             fill
                             sizes="88px"
                             className="object-cover"
-                            onError={(e) => {
-                              e.currentTarget.src = '/logo.png';
+                            onError={() => {
+                              setFailedThumbs((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
                             }}
                           />
                         </div>

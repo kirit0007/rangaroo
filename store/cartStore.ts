@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { CartItem, Product } from '@/types';
+import { products as defaultProducts } from '@/data/products';
 
 export interface CartStore {
   items: CartItem[];
@@ -14,6 +15,7 @@ export interface CartStore {
   setGiftWrap: (isGiftWrapped: boolean) => void;
   setGiftMessage: (message: string) => void;
   addItem: (product: Product, quantity?: number) => void;
+  reconcileProducts: (dbProducts: Product[]) => void;
   removeItem: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
   clearCart: () => void;
@@ -45,13 +47,26 @@ export const useCartStore = create<CartStore>()(
       setGiftMessage: (giftMessage: string) => set({ giftMessage }),
 
       addItem: (product: Product, qtyToAdd: number = 1) => {
+        const canonicalSlug = product.slug || product.id;
         set((state) => {
-          const existingItem = state.items.find(item => item.productId === product.id);
+          const existingItem = state.items.find(
+            (item) =>
+              item.productId === product.id ||
+              (canonicalSlug && item.slug === canonicalSlug)
+          );
           if (existingItem) {
             return {
-              items: state.items.map(item =>
-                item.productId === product.id
-                  ? { ...item, quantity: item.quantity + qtyToAdd }
+              items: state.items.map((item) =>
+                item.productId === existingItem.productId
+                  ? {
+                      ...item,
+                      productId: product.id,
+                      slug: canonicalSlug,
+                      name: product.name,
+                      price: product.price,
+                      image: product.images?.[0] || item.image || '/logo.png',
+                      quantity: item.quantity + qtyToAdd,
+                    }
                   : item
               ),
               isOpen: true,
@@ -63,14 +78,74 @@ export const useCartStore = create<CartStore>()(
               {
                 productId: product.id,
                 name: product.name,
-                slug: product.slug,
+                slug: canonicalSlug,
                 price: product.price,
-                image: product.images[0] || '/logo.png',
+                image: product.images?.[0] || '/logo.png',
                 quantity: qtyToAdd,
               },
             ],
             isOpen: true,
           };
+        });
+      },
+
+      reconcileProducts: (dbProducts: Product[]) => {
+        if (!Array.isArray(dbProducts) || dbProducts.length === 0) return;
+        const byId = new Map(dbProducts.map((p) => [p.id, p]));
+        const bySlug = new Map(dbProducts.filter((p) => p.slug).map((p) => [p.slug, p]));
+        const staticById = new Map(defaultProducts.map((p) => [p.id, p]));
+
+        set((state) => {
+          if (!state.items || state.items.length === 0) return state;
+          let changed = false;
+          const mergedMap = new Map<string, CartItem>();
+
+          for (const item of state.items) {
+            const staticMatch = staticById.get(item.productId);
+            const authoritative =
+              byId.get(item.productId) ||
+              (item.slug ? bySlug.get(item.slug) : undefined) ||
+              bySlug.get(item.productId) ||
+              (staticMatch?.slug ? bySlug.get(staticMatch.slug) : undefined);
+
+            const resolvedId = authoritative?.id || item.productId;
+            const resolvedSlug = authoritative?.slug || item.slug || staticMatch?.slug || resolvedId;
+            const nextItem: CartItem = authoritative
+              ? {
+                  ...item,
+                  productId: authoritative.id,
+                  slug: resolvedSlug,
+                  name: authoritative.name || item.name,
+                  price: authoritative.price,
+                  image: authoritative.images?.[0] || item.image || '/logo.png',
+                }
+              : item.slug
+                ? item
+                : { ...item, slug: resolvedSlug };
+
+            if (
+              nextItem.productId !== item.productId ||
+              nextItem.slug !== item.slug ||
+              nextItem.price !== item.price ||
+              nextItem.name !== item.name ||
+              nextItem.image !== item.image
+            ) {
+              changed = true;
+            }
+
+            const prev = mergedMap.get(resolvedId);
+            if (prev) {
+              changed = true;
+              mergedMap.set(resolvedId, {
+                ...nextItem,
+                quantity: Math.min(10, prev.quantity + nextItem.quantity),
+              });
+            } else {
+              mergedMap.set(resolvedId, nextItem);
+            }
+          }
+
+          return changed ? { items: Array.from(mergedMap.values()) } : state;
         });
       },
 

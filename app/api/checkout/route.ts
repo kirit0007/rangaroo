@@ -1,4 +1,5 @@
-import { getGuestTrackingHmacSecret, PRIMARY_GUEST_TRACKING_KEY_VERSION } from '@/lib/security/validators';
+import { getGuestTrackingHmacSecret, PRIMARY_GUEST_TRACKING_KEY_VERSION, validateIdentifier } from '@/lib/security/validators';
+import { products as defaultProducts } from '@/data/products';
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { getAuthenticatedUser } from '@/lib/auth/serverAuth';
@@ -37,45 +38,167 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Step 1: Aggregate duplicate cart lines by productId before stock validation or reservation creation
-    const aggregatedMap = new Map<string, number>();
+    // Step 1: Aggregate duplicate cart lines by identifier before stock validation or reservation creation
+    const aggregatedMap = new Map<string, { quantity: number; slug?: string }>();
     for (const item of items) {
       const pid = item.productId.trim();
-      const current = aggregatedMap.get(pid) || 0;
-      aggregatedMap.set(pid, current + item.quantity);
+      const rawSlug = typeof item.slug === 'string' && item.slug.trim() ? item.slug.trim() : undefined;
+      const existing = aggregatedMap.get(pid);
+      aggregatedMap.set(pid, {
+        quantity: (existing?.quantity || 0) + item.quantity,
+        slug: existing?.slug || rawSlug,
+      });
     }
 
     const uniqueProductIds = Array.from(aggregatedMap.keys());
     const supabase = createServerClient();
 
-    // Step 2: Fetch real product prices and current stock from DB
-    // Query 'stock' and 'reserved_quantity' (aligned to authoritative PostgreSQL schema)
-    const { data: dbProducts, error: productsErr } = await supabase
-      .from('products')
-      .select('id, name, slug, price, compare_at_price, stock, reserved_quantity, images, is_active')
-      .in('id', uniqueProductIds);
+    // Helper: select authoritative product columns, falling back safely if optional columns differ
+    const PRODUCT_COLUMNS = 'id, name, slug, price, compare_at_price, stock, reserved_quantity, images, is_active';
+    const isMissingColumnError = (err: any) =>
+      err?.code === '42703' ||
+      err?.code === 'PGRST204' ||
+      /column .* does not exist|could not find the .* column|schema cache/i.test(String(err?.message || ''));
 
-    if (productsErr || !dbProducts) {
-      return NextResponse.json({ error: 'Failed to fetch product data' }, { status: 500 });
+    const runProductQuery = async (
+      applyFilter: (query: any) => any
+    ): Promise<{ rows: any[] | null; error: any }> => {
+      const first = await applyFilter(supabase.from('products').select(PRODUCT_COLUMNS));
+      if (!first.error) {
+        return { rows: first.data || [], error: null };
+      }
+      if (isMissingColumnError(first.error)) {
+        console.warn('Checkout product column fallback triggered:', first.error.message || first.error);
+        const fallback = await applyFilter(supabase.from('products').select('*'));
+        if (!fallback.error) {
+          return { rows: fallback.data || [], error: null };
+        }
+        return { rows: null, error: fallback.error };
+      }
+      return { rows: null, error: first.error };
+    };
+
+    // Detect UUID vs non-UUID identifiers so non-UUID strings never hit a UUID column filter
+    const uuidIds: string[] = [];
+    const nonUuidIds: string[] = [];
+    for (const id of uniqueProductIds) {
+      const { isUuid } = validateIdentifier(id);
+      if (isUuid) {
+        uuidIds.push(id);
+      } else {
+        nonUuidIds.push(id);
+      }
     }
 
-    const productMap = new Map(dbProducts.map((p: any) => [p.id, p]));
+    // Build candidate slugs from cart item slugs, non-UUID IDs, and static catalog mappings
+    const staticById = new Map(defaultProducts.map((p) => [p.id, p]));
+    const staticBySlug = new Map(defaultProducts.map((p) => [p.slug, p]));
+    const candidateSlugsSet = new Set<string>();
+    for (const [pid, entry] of aggregatedMap.entries()) {
+      if (entry.slug) candidateSlugsSet.add(entry.slug);
+      if (!validateIdentifier(pid).isUuid) {
+        candidateSlugsSet.add(pid);
+        const staticMatch = staticById.get(pid) || staticBySlug.get(pid);
+        if (staticMatch?.slug) candidateSlugsSet.add(staticMatch.slug);
+      }
+    }
+    const candidateSlugs = Array.from(candidateSlugsSet);
+
+    const fetchedRows: any[] = [];
+
+    if (uuidIds.length > 0) {
+      const { rows, error: productsErr } = await runProductQuery((q) => q.in('id', uuidIds));
+      if (productsErr || !rows) {
+        console.error('Checkout product lookup error:', productsErr);
+        return NextResponse.json({ error: 'Failed to fetch product data' }, { status: 500 });
+      }
+      fetchedRows.push(...rows);
+    }
+
+    if (candidateSlugs.length > 0) {
+      const { rows, error: productsErr } = await runProductQuery((q) => q.in('slug', candidateSlugs));
+      if (productsErr || !rows) {
+        console.error('Checkout product lookup error:', productsErr);
+        return NextResponse.json({ error: 'Failed to fetch product data' }, { status: 500 });
+      }
+      fetchedRows.push(...rows);
+    }
+
+    const byId = new Map<string, any>();
+    const bySlug = new Map<string, any>();
+    for (const row of fetchedRows) {
+      if (row?.id) byId.set(String(row.id), row);
+      if (row?.slug) bySlug.set(String(row.slug), row);
+    }
+
+    const resolveProduct = (pid: string, entrySlug?: string) => {
+      if (byId.has(pid)) return byId.get(pid);
+      if (entrySlug && bySlug.has(entrySlug)) return bySlug.get(entrySlug);
+      if (bySlug.has(pid)) return bySlug.get(pid);
+      const staticMatch = staticById.get(pid) || staticBySlug.get(pid);
+      if (staticMatch?.slug && bySlug.has(staticMatch.slug)) return bySlug.get(staticMatch.slug);
+      return undefined;
+    };
+
+    // Fallback for TEXT primary-key `public.products` if a non-UUID ID wasn't matched by slug
+    const unmatchedNonUuidIds = nonUuidIds.filter((pid) => !resolveProduct(pid, aggregatedMap.get(pid)?.slug));
+    if (unmatchedNonUuidIds.length > 0) {
+      let idColumnSupportsText = fetchedRows.some(
+        (r) => typeof r?.id === 'string' && !validateIdentifier(r.id).isUuid
+      );
+      if (!idColumnSupportsText) {
+        const { data: sampleRows, error: sampleErr } = await supabase
+          .from('products')
+          .select('id')
+          .limit(1);
+        if (sampleErr) {
+          console.error('Checkout product lookup error:', sampleErr);
+          return NextResponse.json({ error: 'Failed to fetch product data' }, { status: 500 });
+        }
+        if (sampleRows && sampleRows.length > 0 && typeof sampleRows[0].id === 'string') {
+          idColumnSupportsText = !validateIdentifier(sampleRows[0].id).isUuid;
+        }
+      }
+
+      if (idColumnSupportsText) {
+        const { rows, error: productsErr } = await runProductQuery((q) => q.in('id', unmatchedNonUuidIds));
+        if (productsErr || !rows) {
+          console.error('Checkout product lookup error:', productsErr);
+          return NextResponse.json({ error: 'Failed to fetch product data' }, { status: 500 });
+        }
+        for (const row of rows) {
+          if (row?.id) byId.set(String(row.id), row);
+          if (row?.slug) bySlug.set(String(row.slug), row);
+        }
+      }
+    }
+
+    // Aggregate resolved quantities by authoritative DB product ID
+    const resolvedTotals = new Map<string, { product: any; quantity: number }>();
+    for (const [productId, entry] of aggregatedMap.entries()) {
+      const product = resolveProduct(productId, entry.slug);
+      if (!product) {
+        return NextResponse.json({ error: `Product not found: ${productId}` }, { status: 400 });
+      }
+      const existing = resolvedTotals.get(product.id);
+      resolvedTotals.set(product.id, {
+        product,
+        quantity: (existing?.quantity || 0) + entry.quantity,
+      });
+    }
+
     const validatedItems: Array<{
       productId: string; productName: string; productImage: string;
       quantity: number; unitPrice: number; totalPrice: number;
     }> = [];
 
-    for (const [productId, aggregatedQty] of aggregatedMap.entries()) {
-      const product = productMap.get(productId);
-      if (!product) {
-        return NextResponse.json({ error: `Product not found: ${productId}` }, { status: 400 });
-      }
+    for (const { product, quantity: aggregatedQty } of resolvedTotals.values()) {
       if (product.is_active === false) {
         return NextResponse.json({ error: `Product "${product.name}" is no longer available` }, { status: 400 });
       }
 
-      // Validate available stock = stock - reserved_quantity
-      const currentStock = Number(product.stock ?? 0);
+      // Validate available stock = stock - reserved_quantity (safe defaults if columns omitted)
+      const currentStock = Number(product.stock ?? product.stock_quantity ?? 0);
       const reservedQty = Number(product.reserved_quantity ?? 0);
       const availableStock = currentStock - reservedQty;
 
@@ -85,7 +208,13 @@ export async function POST(request: NextRequest) {
         }, { status: 400 });
       }
 
-      const images = typeof product.images === 'string' ? JSON.parse(product.images) : (product.images || []);
+      let images: string[] = [];
+      try {
+        images = typeof product.images === 'string' ? JSON.parse(product.images) : (Array.isArray(product.images) ? product.images : []);
+      } catch {
+        images = [];
+      }
+
       validatedItems.push({
         productId: product.id,
         productName: product.name,
@@ -144,7 +273,7 @@ export async function POST(request: NextRequest) {
     let validatedCouponCode: string | null = null;
     const initialTotal = Math.max(1, subtotal + shippingFee + giftWrapFee + taxAmount);
 
-    const { error: insertErr } = await supabase.from('orders').insert({
+    const baseOrderRecord = {
       id: orderId,
       order_number: orderNumber,
       status: 'pending',
@@ -159,8 +288,6 @@ export async function POST(request: NextRequest) {
       total: initialTotal,
       total_amount: initialTotal,
       customer_email: customerEmail,
-      customer_name: shippingAddress.fullName || null,
-      customer_phone: shippingAddress.phone || null,
       user_id: user?.id || null,
       is_guest: isGuest,
       tracking_token_hash: isGuest ? versionedTrackingHash : null,
@@ -168,14 +295,46 @@ export async function POST(request: NextRequest) {
       shipping_address: JSON.stringify({ ...shippingAddress, isGiftWrapped: !!isGiftWrapped, giftMessage: giftMessage || '' }),
       items: JSON.stringify(validatedItems),
       created_at: new Date().toISOString(),
+    };
+
+    let { error: insertErr } = await supabase.from('orders').insert({
+      ...baseOrderRecord,
+      customer_name: shippingAddress.fullName || null,
+      customer_phone: shippingAddress.phone || null,
     });
+
+    if (insertErr && isMissingColumnError(insertErr)) {
+      console.warn('[Checkout] Order insert optional column fallback triggered:', insertErr.message || insertErr);
+      ({ error: insertErr } = await supabase.from('orders').insert(baseOrderRecord));
+    }
 
     if (insertErr) {
       console.error('[Checkout] Order insert error:', insertErr);
-      await supabase.rpc('cancel_order_and_restore_inventory', {
-        p_order_id: orderId,
-        p_reason: 'Database order insertion failed',
-      });
+      const { data: holds } = await supabase
+        .from('inventory_reservations')
+        .select('id, product_id, quantity')
+        .eq('order_id', orderId)
+        .eq('status', 'PENDING');
+      if (holds && holds.length > 0) {
+        for (const h of holds) {
+          const { data: prod } = await supabase
+            .from('products')
+            .select('reserved_quantity')
+            .eq('id', h.product_id)
+            .single();
+          if (prod) {
+            await supabase
+              .from('products')
+              .update({ reserved_quantity: Math.max(0, Number(prod.reserved_quantity || 0) - Number(h.quantity || 0)) })
+              .eq('id', h.product_id);
+          }
+        }
+        await supabase
+          .from('inventory_reservations')
+          .update({ status: 'RELEASED', updated_at: new Date().toISOString() })
+          .eq('order_id', orderId)
+          .eq('status', 'PENDING');
+      }
       return NextResponse.json({ error: 'Failed to create order' }, { status: 500 });
     }
 
@@ -223,9 +382,22 @@ export async function POST(request: NextRequest) {
     }
 
     const finalTotal = Math.max(1, subtotal + shippingFee + giftWrapFee + taxAmount - discountAmount);
+    const amountInPaise = Math.round(finalTotal * 100);
+
+    if (!Number.isInteger(amountInPaise) || amountInPaise < 100) {
+      if (validatedCouponCode) {
+        await supabase.rpc('release_coupon_usage', { p_order_id: orderId });
+      }
+      await supabase.rpc('cancel_order_and_restore_inventory', {
+        p_order_id: orderId,
+        p_reason: 'Order amount below minimum 100 paise',
+      });
+      await supabase.from('orders').delete().eq('id', orderId);
+      return NextResponse.json({ error: 'Order amount must be at least ₹1 (100 paise)' }, { status: 400 });
+    }
 
     // Step 8: Create Razorpay order with server-calculated final total
-    const key_id = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+    const key_id = process.env.RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
     const key_secret = process.env.RAZORPAY_KEY_SECRET;
     if (!key_id || !key_secret) {
       if (validatedCouponCode) {
@@ -243,7 +415,7 @@ export async function POST(request: NextRequest) {
     let razorpayOrder;
     try {
       razorpayOrder = await razorpay.orders.create({
-        amount: Math.round(finalTotal * 100),
+        amount: amountInPaise,
         currency: 'INR',
         receipt: `rcpt_${Date.now()}`,
       });
@@ -257,7 +429,13 @@ export async function POST(request: NextRequest) {
         p_reason: 'Razorpay order creation failed',
       });
       await supabase.from('orders').delete().eq('id', orderId);
-      return NextResponse.json({ error: 'Failed to initiate payment gateway order' }, { status: 500 });
+      const isAuthFailure =
+        rzpErr?.statusCode === 401 ||
+        /authentication failed/i.test(String(rzpErr?.error?.description || rzpErr?.message || ''));
+      return NextResponse.json(
+        { error: isAuthFailure ? 'Payment gateway authentication failed' : 'Failed to initiate payment gateway order' },
+        { status: isAuthFailure ? 401 : 500 }
+      );
     }
 
     // Step 9: Bind Razorpay order ID to persisted order (check error to prevent orphaned payments)
@@ -280,6 +458,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      order_id: razorpayOrder.id,
+      amount: razorpayOrder.amount,
+      currency: razorpayOrder.currency || 'INR',
       razorpayOrderId: razorpayOrder.id,
       key: key_id,
       orderId,
@@ -289,7 +470,7 @@ export async function POST(request: NextRequest) {
       shippingFee,
       giftWrapFee,
       discountAmount,
-      amountInPaise: Math.round(finalTotal * 100),
+      amountInPaise,
       ...(isGuest && rawGuestToken ? { guestTrackingToken: rawGuestToken } : {}),
     });
   } catch (error: any) {

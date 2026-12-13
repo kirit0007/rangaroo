@@ -7,6 +7,7 @@ import { motion } from 'framer-motion';
 import { ShoppingCart, CheckCircle2, Heart } from 'lucide-react';
 import { Product } from '@/types';
 import { useCartStore } from '@/store/cartStore';
+import { useAdminStore } from '@/store/adminStore';
 import { useWishlistStore } from '@/store/wishlistStore';
 import { categories, formatPrice, calculateDiscount } from '@/data/products';
 import toast from 'react-hot-toast';
@@ -29,8 +30,16 @@ export default function ProductCard({ product }: ProductCardProps) {
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    addItem(product, 1);
-    toast.success(`${product.name} added to cart!`);
+    const latestProducts = useAdminStore.getState().products || [];
+    const authoritative =
+      latestProducts.find(
+        (p) => (product.slug && p.slug === product.slug) || p.id === product.id
+      ) || product;
+    addItem(
+      { ...authoritative, slug: authoritative.slug || product.slug || authoritative.id },
+      1
+    );
+    toast.success(`${authoritative.name} added to cart!`);
   };
 
   const handleToggleWishlist = (e: React.MouseEvent) => {

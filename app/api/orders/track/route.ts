@@ -101,7 +101,7 @@ export async function GET(request: NextRequest) {
     if (!parsedOrderNum.valid) {
       return NextResponse.json({ error: 'ORDER_NOT_FOUND', message: 'Order not found or tracking link is invalid' }, { status: 404 });
     }
-    const { data: order, error: orderErr } = await supabase
+    let { data: order, error: orderErr } = await supabase
       .from('orders')
       .select(`
         id,
@@ -120,14 +120,28 @@ export async function GET(request: NextRequest) {
         city,
         state,
         pin_code,
+        shipping_address,
         items,
         tracking_token_hash,
         tracking_token_expires_at,
         tracking_token_revoked_at,
         created_at
       `)
-      .eq(validateIdentifier(orderNumber).isUuid ? 'id' : 'order_number', validateIdentifier(orderNumber).value)
+      .eq(parsedOrderNum.isUuid ? 'id' : 'order_number', parsedOrderNum.value)
       .single();
+
+    if (
+      orderErr &&
+      (orderErr.code === '42703' ||
+        orderErr.code === 'PGRST204' ||
+        /column|schema cache/i.test(String(orderErr.message || '')))
+    ) {
+      ({ data: order, error: orderErr } = await supabase
+        .from('orders')
+        .select('*')
+        .eq(parsedOrderNum.isUuid ? 'id' : 'order_number', parsedOrderNum.value)
+        .single());
+    }
 
     // 3. Cryptographic Token Verification
     const storedHash = order?.tracking_token_hash;
@@ -190,6 +204,17 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    const parsedAddr =
+      typeof (order as any).shipping_address === 'string'
+        ? (() => {
+            try {
+              return JSON.parse((order as any).shipping_address);
+            } catch {
+              return {};
+            }
+          })()
+        : ((order as any).shipping_address || {});
+
     // 7. Return masked customer data
     return NextResponse.json({
       success: true,
@@ -199,12 +224,12 @@ export async function GET(request: NextRequest) {
         orderStatus: order.order_status || order.status,
         paymentStatus: order.payment_status,
         createdAt: order.created_at,
-        customerName: maskName(order.customer_name || 'Customer'),
-        customerEmail: maskEmail(order.customer_email || 'customer@example.com'),
-        customerPhone: maskPhone(order.customer_phone || '+910000000000'),
-        city: order.city,
-        state: order.state,
-        pinCode: order.pin_code,
+        customerName: maskName(order.customer_name || parsedAddr.fullName || 'Customer'),
+        customerEmail: maskEmail(order.customer_email || parsedAddr.email || 'customer@example.com'),
+        customerPhone: maskPhone(order.customer_phone || parsedAddr.phone || '+910000000000'),
+        city: order.city || parsedAddr.city,
+        state: order.state || parsedAddr.state,
+        pinCode: order.pin_code || parsedAddr.pincode,
         subtotal: order.subtotal,
         shippingFee: order.shipping_fee,
         discountAmount: order.discount_amount,

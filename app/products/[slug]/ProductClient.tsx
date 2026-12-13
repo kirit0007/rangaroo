@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ChevronRight, ShoppingCart, Zap, Heart, CheckCircle2, Truck, RotateCcw, ShieldCheck, Box, Palette } from 'lucide-react';
@@ -26,15 +26,20 @@ export default function ProductClient({
   const { slug } = useParams();
   const router = useRouter();
   const addItem = useCartStore((state) => state.addItem);
+  const closeCart = useCartStore((state) => state.closeCart);
   const toggleWishlist = useWishlistStore((state) => state.toggleWishlist);
   const isInWishlist = useWishlistStore((state) => state.isInWishlist);
   const storeProducts = useAdminStore((state) => state.products) || defaultProducts;
+
+  useEffect(() => {
+    useAdminStore.getState().fetchProducts();
+  }, []);
 
   const product = useMemo(() => {
     if (typeof slug === 'string') {
       return storeProducts.find((p: any) => p.slug === slug || p.id === slug) || getProductBySlug(slug) || initialProduct;
     }
-    return initialProduct;
+    return storeProducts.find((p: any) => p.id === initialProduct?.id || (initialProduct?.slug && p.slug === initialProduct.slug)) || initialProduct;
   }, [slug, storeProducts, initialProduct]);
 
   const relatedProducts = useMemo(() => {
@@ -103,8 +108,27 @@ export default function ProductClient({
   const paintType = product.paintType ?? product.paint_type ?? 'Tempera (Washable & Safe)';
   const kitContents = product.kitContents ?? product.kit_contents ?? [];
 
+  const resolveAuthoritativeProduct = () => {
+    const latestProducts = useAdminStore.getState().products || [];
+    const matched =
+      latestProducts.find(
+        (p: any) =>
+          (product.slug && p.slug === product.slug) ||
+          p.id === product.id
+      ) || product;
+    return {
+      ...matched,
+      id: matched.id,
+      slug: matched.slug || product.slug || matched.id,
+    };
+  };
+
   const handleAddToCart = () => {
-    addItem(product, quantity);
+    const authoritative = resolveAuthoritativeProduct();
+    addItem(authoritative, quantity);
+    if (!useAdminStore.getState().productsLoadedFromDb) {
+      useAdminStore.getState().fetchProducts();
+    }
     setMascotTip(`Added ${quantity} ${quantity > 1 ? 'kits' : 'kit'} to your box! 🎨`);
     setMascotEvent((prev) => ({ event: 'add', key: prev.key + 1 }));
     toast.success(`Added ${quantity} ${quantity > 1 ? 'kits' : 'kit'} to your craft box! 🎨`);
@@ -112,7 +136,12 @@ export default function ProductClient({
 
   // Frictionless guest checkout: direct navigation to /checkout without forced login!
   const handleBuyNow = () => {
-    addItem(product, quantity);
+    const authoritative = resolveAuthoritativeProduct();
+    addItem(authoritative, quantity);
+    closeCart();
+    if (!useAdminStore.getState().productsLoadedFromDb) {
+      useAdminStore.getState().fetchProducts();
+    }
     router.push('/checkout');
   };
 
