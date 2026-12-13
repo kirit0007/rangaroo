@@ -105,7 +105,7 @@ function ConfirmationContent() {
           </div>
         )}
 
-        <div className="flex justify-center mb-8 mt-6">
+        <div className="flex justify-center pt-16 mt-2 mb-8">
           <RangooRive
             size="lg"
             hasFreeShipping={true}

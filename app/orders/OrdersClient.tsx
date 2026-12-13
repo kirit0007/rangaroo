@@ -20,10 +20,31 @@ function isReturnEligible(deliveredAt?: string): boolean {
   return (Date.now() - deliveredTime) / (1000 * 60 * 60 * 24) <= 7;
 }
 
+function OrderItemThumbnail({ src, alt }: { src?: string; alt: string }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const resolvedSrc = src && src !== failedSrc ? src : '/logo.png';
+
+  return (
+    <div className="w-16 h-16 rounded-2xl bg-gray-50 border border-gray-100 p-2 relative flex-shrink-0 flex items-center justify-center">
+      <Image
+        src={resolvedSrc}
+        alt={alt}
+        width={50}
+        height={50}
+        className="object-contain max-h-12"
+        onError={() => setFailedSrc(resolvedSrc)}
+      />
+    </div>
+  );
+}
+
 export default function OrdersClient() {
   const addItem = useCartStore((state) => state.addItem);
 
   const [mounted, setMounted] = useState(false);
+  const [isLoadingOrders, setIsLoadingOrders] = useState(true);
+  const [requiresAuth, setRequiresAuth] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [showInvoiceModal, setShowInvoiceModal] = useState<Order | null>(null);
   const [showTrackModal, setShowTrackModal] = useState<Order | null>(null);
   const [showReviewModal, setShowReviewModal] = useState<{ order: Order; item: any } | null>(null);
@@ -38,25 +59,39 @@ export default function OrdersClient() {
   const allOrders = orders;
 
   const fetchOrders = async () => {
+    setIsLoadingOrders(true);
+    setFetchError(null);
+    setRequiresAuth(false);
     try {
       const { createClient } = await import('@/lib/supabase/client');
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
-      
+
       const res = await fetch('/api/orders', {
         headers: {
           'Content-Type': 'application/json',
           ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {})
         }
       });
+
+      if (res.status === 401) {
+        setRequiresAuth(true);
+        setOrders([]);
+        return;
+      }
+
       const data = await res.json();
-      if (data.orders) {
+      if (res.ok && Array.isArray(data.orders)) {
         setOrders(data.orders);
       } else {
+        setFetchError(data.error || 'Could not load your orders right now.');
         console.error('Fetch orders failed:', data.error);
       }
     } catch (err) {
+      setFetchError('Network error while loading your orders.');
       console.error('Error fetching orders:', err);
+    } finally {
+      setIsLoadingOrders(false);
     }
   };
 
@@ -165,10 +200,34 @@ export default function OrdersClient() {
           </Link>
         </div>
 
-        {!mounted ? (
+        {!mounted || isLoadingOrders ? (
           <div className="space-y-6">
             <div className="bg-white rounded-3xl p-6 sm:p-8 border border-orange-100 shadow-sm animate-pulse h-64"></div>
             <div className="bg-white rounded-3xl p-6 sm:p-8 border border-orange-100 shadow-sm animate-pulse h-64"></div>
+          </div>
+        ) : requiresAuth ? (
+          <div className="bg-white rounded-3xl p-12 text-center border border-orange-100 shadow-sm">
+            <div className="w-20 h-20 bg-orange-100 text-orange-500 rounded-full flex items-center justify-center mx-auto mb-4">
+              <ShoppingBag size={36} />
+            </div>
+            <h2 className="text-2xl font-outfit font-bold text-gray-900 mb-2">Sign In to View Order History</h2>
+            <p className="text-gray-600 text-sm mb-6 max-w-md mx-auto">
+              Log in with your Rangaroo account to view placed orders, invoices, and returns — or use Guest Order Tracking above with your tracking key.
+            </p>
+            <Link href="/track" className="btn-primary py-3 px-8 text-sm font-bold inline-block">
+              Track Guest Order
+            </Link>
+          </div>
+        ) : fetchError ? (
+          <div className="bg-white rounded-3xl p-12 text-center border border-red-100 shadow-sm">
+            <div className="w-20 h-20 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4">
+              <AlertCircle size={36} />
+            </div>
+            <h2 className="text-2xl font-outfit font-bold text-gray-900 mb-2">Unable to Load Orders</h2>
+            <p className="text-gray-600 text-sm mb-6 max-w-md mx-auto">{fetchError}</p>
+            <button onClick={fetchOrders} className="btn-primary py-3 px-8 text-sm font-bold inline-flex items-center gap-2">
+              <RefreshCw size={16} /> Try Again
+            </button>
           </div>
         ) : allOrders.length === 0 ? (
           <div className="bg-white rounded-3xl p-12 text-center border border-orange-100 shadow-sm">
@@ -219,16 +278,7 @@ export default function OrdersClient() {
                   {order.items.map((item, idx) => (
                     <div key={idx} className="flex items-center justify-between gap-4">
                       <div className="flex items-center gap-4">
-                        <div className="w-16 h-16 rounded-2xl bg-gray-50 border border-gray-100 p-2 relative flex-shrink-0 flex items-center justify-center">
-                          <Image 
-                            src={item.productImage || '/logo.png'} 
-                            alt={item.productName} 
-                            width={50} 
-                            height={50} 
-                            className="object-contain max-h-12"
-                            onError={(e) => { e.currentTarget.src = '/logo.png'; }}
-                          />
-                        </div>
+                        <OrderItemThumbnail src={item.productImage} alt={item.productName} />
                         <div>
                           <h4 className="font-outfit font-bold text-gray-900 text-sm sm:text-base">{item.productName}</h4>
                           <p className="text-xs text-gray-500">Qty: {item.quantity} × ₹{item.unitPrice.toLocaleString('en-IN')}</p>

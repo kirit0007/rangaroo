@@ -320,7 +320,7 @@ export default function RangooRive({
         ? 'left-full ml-3 top-1/2 -translate-y-1/2 max-w-[210px]'
         : size === 'hero'
           ? 'top-0 sm:top-1 left-1/2 -translate-x-1/2 max-w-[260px] w-max'
-          : 'bottom-full mb-2 left-1/2 -translate-x-1/2 max-w-[240px]';
+          : 'bottom-full mb-2.5 left-1/2 -translate-x-1/2 w-max max-w-[240px] sm:max-w-[280px]';
 
   const fallbackImage = (
     <div className="relative w-full h-full flex items-center justify-center">
@@ -452,7 +452,7 @@ export default function RangooRive({
           className={`pointer-events-none absolute z-20 px-3.5 py-2 rounded-2xl bg-white/95 backdrop-blur-xs border-2 border-[#EFE8DE] shadow-md text-xs font-bold text-gray-900 leading-snug text-center transition-all duration-200 ${bubblePositionClasses}`}
         >
           <span>{message}</span>
-          {size === 'hero' && bubblePosition === 'top' && (
+          {bubblePosition === 'top' && (
             <span
               aria-hidden="true"
               className="absolute left-1/2 -bottom-2 -translate-x-1/2 w-3.5 h-3.5 rotate-45 bg-white border-r-2 border-b-2 border-[#EFE8DE]"

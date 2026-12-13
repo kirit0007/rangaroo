@@ -6,6 +6,18 @@ import { revalidatePath } from 'next/cache';
 
 export const dynamic = 'force-dynamic';
 
+function parseJsonField<T>(value: unknown, fallback: T): T {
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      return (parsed ?? fallback) as T;
+    } catch {
+      return fallback;
+    }
+  }
+  return (value ?? fallback) as T;
+}
+
 export async function GET(request: NextRequest) {
   try {
     const user = await getAuthenticatedUser(request);
@@ -33,40 +45,48 @@ export async function GET(request: NextRequest) {
       throw new Error(error.message);
     }
 
-    // Format for frontend
-    const formattedOrders: Order[] = dbOrders.map((o: any) => ({
-      id: o.id,
-      orderNumber: o.order_number || `#${o.id.slice(0, 8)}`,
-      items: (o.items || []).map((item: any) => ({
-        productId: item.productId || item.product_id,
-        productName: item.productName || item.product_name,
-        productImage: item.productImage || item.product_image || '/logo.png',
-        quantity: item.quantity,
-        unitPrice: item.unitPrice || item.unit_price,
-        totalPrice: item.totalPrice || item.total_price,
-      })),
-      status: o.status,
-      paymentStatus: o.payment_status,
-      shippingAddress: o.shipping_address,
-      customerEmail: o.customer_email,
-      subtotal: Number(o.subtotal || 0),
-      discountAmount: Number(o.discount_amount || 0),
-      couponCode: o.coupon_code,
-      shippingFee: Number(o.shipping_fee || 0),
-      giftWrapFee: Number(o.gift_wrap_fee || 0),
-      taxAmount: Number(o.tax_amount || 0),
-      total: Number(o.total_amount || o.total || 0),
-      razorpayOrderId: o.razorpay_order_id,
-      razorpayPaymentId: o.razorpay_payment_id,
-      trackingNumber: o.tracking_awb,
-      courierName: o.courier_name,
-      cancelRequested: o.cancel_requested || false,
-      cancelReason: o.cancel_reason,
-      returnRequested: o.return_requested || false,
-      returnReason: o.return_reason,
-      deliveredAt: o.delivered_at,
-      createdAt: o.created_at,
-    }));
+    // Format for frontend (safely parsing TEXT/JSONB stringified columns)
+    const formattedOrders: Order[] = (dbOrders || []).map((o: any) => {
+      const rawItems = parseJsonField<any[]>(o.items, []);
+      const safeItems = Array.isArray(rawItems) ? rawItems : [];
+      const parsedAddress = parseJsonField<any>(o.shipping_address, {});
+      const normalizedStatus = String(o.status || o.order_status || 'pending').toLowerCase() as Order['status'];
+      const normalizedPayment = String(o.payment_status || 'pending').toLowerCase() as Order['paymentStatus'];
+
+      return {
+        id: o.id,
+        orderNumber: o.order_number || `#${o.id.slice(0, 8)}`,
+        items: safeItems.map((item: any) => ({
+          productId: item.productId || item.product_id,
+          productName: item.productName || item.product_name,
+          productImage: item.productImage || item.product_image || '/logo.png',
+          quantity: Number(item.quantity || 1),
+          unitPrice: Number(item.unitPrice ?? item.unit_price ?? 0),
+          totalPrice: Number(item.totalPrice ?? item.total_price ?? 0),
+        })),
+        status: normalizedStatus,
+        paymentStatus: normalizedPayment,
+        shippingAddress: parsedAddress,
+        customerEmail: o.customer_email,
+        subtotal: Number(o.subtotal || 0),
+        discountAmount: Number(o.discount_amount || 0),
+        couponCode: o.coupon_code,
+        shippingFee: Number(o.shipping_fee || 0),
+        giftWrapFee: Number(o.gift_wrap_fee || 0),
+        taxAmount: Number(o.tax_amount || 0),
+        total: Number(o.total_amount || o.total || 0),
+        razorpayOrderId: o.razorpay_order_id,
+        razorpayPaymentId: o.razorpay_payment_id,
+        trackingNumber: o.tracking_awb,
+        courierName: o.courier_name,
+        cancelRequested: o.cancel_requested || false,
+        cancelReason: o.cancel_reason,
+        returnRequested: o.return_requested || false,
+        returnReason: o.return_reason,
+        deliveredAt: o.delivered_at,
+        createdAt: o.created_at,
+      };
+    });
 
     return NextResponse.json({ orders: formattedOrders });
   } catch (error: any) {
@@ -95,11 +115,18 @@ export async function PATCH(request: NextRequest) {
     // Verify order belongs to user
     const { data: order, error: verifyError } = await supabase
       .from('orders')
-      .select('customer_email, status, delivered_at')
+      .select('user_id, customer_email, status, delivered_at')
       .eq('id', cleanId)
       .single();
 
-    if (verifyError || !order || order.customer_email !== user.email) {
+    const ownsByUserId = Boolean(order?.user_id && order.user_id === user.id);
+    const ownsByEmail = Boolean(
+      order?.customer_email &&
+      user.email &&
+      order.customer_email.toLowerCase() === user.email.toLowerCase()
+    );
+
+    if (verifyError || !order || (!ownsByUserId && !ownsByEmail)) {
       return NextResponse.json({ error: 'Order not found or unauthorized' }, { status: 404 });
     }
 
