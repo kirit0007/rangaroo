@@ -21,24 +21,12 @@ export async function GET(request: NextRequest) {
       .select('*')
       .order('created_at', { ascending: false });
 
-    let coupons: any[] = [];
-    if (!error && dbCoupons && dbCoupons.length > 0) {
-      coupons = dbCoupons;
-    } else {
-      coupons = defaultCoupons.map((c, idx) => ({
-        id: `c_${idx + 1}`,
-        code: c.code,
-        discount_type: c.discountType,
-        discount_value: c.discountValue,
-        min_order_amount: c.minOrderAmount || 0,
-        max_discount_amount: c.maxDiscountAmount || null,
-        is_active: true,
-        usage_limit: 500,
-        used_count: 12,
-        valid_from: new Date().toISOString(),
-        valid_until: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString(),
-      }));
+    if (error) {
+      console.error('[Admin Coupons GET DB Error]', error);
+      return NextResponse.json({ error: error.message }, { status: 500 });
     }
+
+    let coupons: any[] = Array.isArray(dbCoupons) ? dbCoupons : [];
 
     const now = new Date();
 
@@ -95,18 +83,22 @@ export async function POST(request: NextRequest) {
 
     const { data: saved, error } = await supabase
       .from('coupons')
-      .upsert({
-        code: cleanCode,
-        discount_type: discountType,
-        discount_value: Number(discountValue),
-        min_order_amount: Number(minOrderAmount || 0),
-        max_discount_amount: maxDiscountAmount ? Number(maxDiscountAmount) : null,
-        usage_limit: usageLimit ? Number(usageLimit) : null,
-        valid_from: validFrom ? new Date(validFrom).toISOString() : new Date().toISOString(),
-        valid_until: validUntil ? new Date(validUntil).toISOString() : null,
-        is_active: Boolean(isActive),
-        updated_at: new Date().toISOString(),
-      })
+      .upsert(
+        {
+          code: cleanCode,
+          discount_type: String(discountType).toLowerCase() === 'fixed' ? 'fixed' : 'percentage',
+          discount_value: Number(discountValue),
+          min_order_amount: Number(minOrderAmount || 0),
+          max_discount_amount: maxDiscountAmount ? Number(maxDiscountAmount) : null,
+          max_discount: maxDiscountAmount ? Number(maxDiscountAmount) : null,
+          max_uses: usageLimit ? Number(usageLimit) : null,
+          valid_from: validFrom ? new Date(validFrom).toISOString() : new Date().toISOString(),
+          valid_until: validUntil ? new Date(validUntil).toISOString() : null,
+          is_active: Boolean(isActive),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'code' }
+      )
       .select()
       .single();
 
@@ -124,6 +116,8 @@ export async function POST(request: NextRequest) {
       userAgent: request.headers.get('user-agent') || undefined,
     });
 
+    revalidatePath('/');
+    revalidatePath('/checkout');
     revalidatePath('/admin/coupons');
 
     return NextResponse.json({

@@ -1,16 +1,23 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ChevronLeft, PackageX } from 'lucide-react';
 import { getCollectionBySlug, getProductsByCollection } from '@/data/products';
+import { useAdminStore } from '@/store/adminStore';
 import ProductCard from '@/components/product/ProductCard';
 import { Collection, Product } from '@/types';
 import { motion } from 'framer-motion';
 
 export default function CollectionClient({ initialCollection, initialProducts }: { initialCollection: Collection | null, initialProducts: Product[] }) {
   const { slug } = useParams();
+  const storeProducts = useAdminStore((state) => state.products);
+  const productsLoadedFromDb = useAdminStore((state) => state.productsLoadedFromDb);
+
+  useEffect(() => {
+    useAdminStore.getState().fetchProducts(true);
+  }, []);
   
   const collection = useMemo(() => {
     if (initialCollection) return initialCollection;
@@ -21,12 +28,17 @@ export default function CollectionClient({ initialCollection, initialProducts }:
   }, [initialCollection, slug]);
 
   const products = useMemo(() => {
+    if (productsLoadedFromDb && collection) {
+      return storeProducts.filter(
+        (p) => p.collectionId === collection.id && p.isActive !== false
+      );
+    }
     if (initialProducts && initialProducts.length > 0) return initialProducts;
     if (collection) {
       return getProductsByCollection(collection.id);
     }
     return [];
-  }, [initialProducts, collection]);
+  }, [productsLoadedFromDb, storeProducts, initialProducts, collection]);
 
   if (!collection) {
     return (

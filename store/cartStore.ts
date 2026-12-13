@@ -8,8 +8,22 @@ import { products as defaultProducts } from '@/data/products';
 export interface CartStore {
   items: CartItem[];
   isOpen: boolean;
-  appliedCoupon: { code: string; discountType: 'percentage' | 'fixed'; discountValue: number } | null;
-  setAppliedCoupon: (coupon: { code: string; discountType: 'percentage' | 'fixed'; discountValue: number } | null) => void;
+  appliedCoupon: {
+    code: string;
+    discountType: 'percentage' | 'fixed';
+    discountValue: number;
+    maxDiscountAmount?: number;
+    minOrderAmount?: number;
+  } | null;
+  setAppliedCoupon: (
+    coupon: {
+      code: string;
+      discountType: 'percentage' | 'fixed';
+      discountValue: number;
+      maxDiscountAmount?: number;
+      minOrderAmount?: number;
+    } | null
+  ) => void;
   isGiftWrapped: boolean;
   giftMessage: string;
   setGiftWrap: (isGiftWrapped: boolean) => void;

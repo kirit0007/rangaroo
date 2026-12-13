@@ -213,7 +213,7 @@ export const useAdminStore = create<AdminStore>()(
   persist(
     (set, get) => ({
       siteSettings: defaultSettings,
-      coupons: defaultCoupons,
+      coupons: [],
       orders: defaultOrders,
       products: initialProducts,
       productsLoadedFromDb: false,
@@ -227,14 +227,8 @@ export const useAdminStore = create<AdminStore>()(
             const res = await fetch('/api/products', { cache: 'no-store' });
             if (!res.ok) return;
             const data = await res.json();
-            if (Array.isArray(data.products) && data.products.length > 0) {
-              const dbIds = new Set(data.products.map((p: Product) => p.id));
-              const dbSlugs = new Set(data.products.map((p: Product) => p.slug).filter(Boolean));
-              const remainingLocal = initialProducts.filter(
-                (p) => !dbIds.has(p.id) && !dbSlugs.has(p.slug)
-              );
-              const merged = [...data.products, ...remainingLocal];
-              set({ products: merged, productsLoadedFromDb: true });
+            if (Array.isArray(data.products)) {
+              set({ products: data.products, productsLoadedFromDb: true });
               useCartStore.getState().reconcileProducts(data.products);
             }
           } catch (err) {
@@ -305,15 +299,6 @@ export const useAdminStore = create<AdminStore>()(
 
       addCoupon: async (coupon) => {
         const previousCoupons = get().coupons;
-        const idx = previousCoupons.findIndex(c => c.code.toUpperCase() === coupon.code.toUpperCase());
-        if (idx >= 0) {
-          const updated = [...previousCoupons];
-          updated[idx] = coupon;
-          set({ coupons: updated });
-        } else {
-          set({ coupons: [coupon, ...previousCoupons] });
-        }
-
         try {
           const res = await fetch('/api/admin/coupons', {
             method: 'POST',
@@ -322,42 +307,36 @@ export const useAdminStore = create<AdminStore>()(
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) {
-            if (res.status === 401 || res.status === 403) {
-              set({ coupons: previousCoupons });
-              throw new Error(data.error || 'Unauthorized: Admin privileges required');
-            }
-            console.warn('Failed to sync coupon to backend:', res.status, data.error);
-            return false;
+            set({ coupons: previousCoupons });
+            throw new Error(data.error || `Failed to save coupon (${res.status})`);
           }
-          if (data.coupons) {
-            set({ coupons: data.coupons });
-          }
+          await get().fetchCoupons();
           return true;
         } catch (err: unknown) {
-          if (err instanceof Error && err.message.toLowerCase().includes('unauthorized')) {
-            throw err;
-          }
-          console.warn('Failed to sync coupon to backend:', err);
-          return false;
+          set({ coupons: previousCoupons });
+          throw err instanceof Error ? err : new Error('Failed to sync coupon to backend');
         }
       },
 
       removeCoupon: async (code) => {
         try {
-          const res = await fetch(`/api/coupons?code=${encodeURIComponent(code)}`, {
+          const res = await fetch(`/api/admin/coupons/${encodeURIComponent(code)}`, {
             method: 'DELETE',
             headers: await getAdminAuthHeaders(),
           });
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           if (res.ok) {
             set((state) => ({
               coupons: state.coupons.filter(c => c.code.toUpperCase() !== code.toUpperCase()),
             }));
-            if (data.coupons) set({ coupons: data.coupons });
+            const currentApplied = useCartStore.getState().appliedCoupon;
+            if (currentApplied && currentApplied.code.toUpperCase() === code.toUpperCase()) {
+              useCartStore.getState().setAppliedCoupon(null);
+            }
+            await get().fetchCoupons();
             return true;
-          } else {
-            throw new Error(data.error || 'Failed to delete coupon');
           }
+          throw new Error(data.error || 'Failed to delete coupon');
         } catch (err: any) {
           console.error('Failed to delete coupon on server:', err);
           throw new Error(err.message || 'Network error while deleting coupon');
@@ -460,7 +439,6 @@ export const useAdminStore = create<AdminStore>()(
       name: 'rangaroo-admin',
       partialize: (state) => ({
         siteSettings: state.siteSettings,
-        coupons: state.coupons,
       }),
     }
   )

@@ -3,6 +3,7 @@ import { createServerClient } from '@/lib/supabase/server';
 import { requireAdminPermission, logAdminAction } from '@/lib/admin/adminAuth';
 import { products as defaultProducts } from '@/data/products';
 import { revalidatePath } from 'next/cache';
+import { buildProductDbUpdate, formatDbProduct } from '@/lib/products/productMapper';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,54 +61,7 @@ export async function GET(request: NextRequest) {
       }));
     }
 
-    let products = sourceProducts.map((row: any) => {
-      const physicalStock = Number(row.stock ?? row.stock_quantity ?? 0);
-      const reservedStock = Number(row.reserved_quantity ?? 0);
-      const availableStock = Math.max(0, physicalStock - reservedStock);
-
-      let images: string[] = ['/logo.png'];
-      let kitContents: string[] = [];
-      let tags: string[] = [];
-
-      try {
-        images = typeof row.images === 'string' ? JSON.parse(row.images) : (row.images || ['/logo.png']);
-      } catch {}
-      try {
-        kitContents = typeof row.kit_contents === 'string' ? JSON.parse(row.kit_contents) : (row.kit_contents || []);
-      } catch {}
-      try {
-        tags = typeof row.tags === 'string' ? JSON.parse(row.tags) : (row.tags || []);
-      } catch {}
-
-      return {
-        id: row.id,
-        name: row.name,
-        slug: row.slug || row.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-        shortDescription: row.short_description || '',
-        description: row.description || '',
-        price: Number(row.price),
-        compareAtPrice: row.compare_at_price ? Number(row.compare_at_price) : undefined,
-        categoryId: row.category_id || 'fun-paint-kit',
-        collectionId: row.collection_id || 'dinosaur',
-        images,
-        kitContents,
-        ageGroup: row.age_group || '5+',
-        difficulty: row.difficulty || 'beginner',
-        paintType: row.paint_type || 'Tempera (Washable)',
-        figureCount: Number(row.figure_count || 1),
-        figureSize: row.figure_size || 'medium',
-        weightGrams: Number(row.weight_grams || 250),
-        physicalStock,
-        reservedStock,
-        availableStock,
-        stockQuantity: physicalStock,
-        isActive: row.is_active !== false,
-        isFeatured: row.is_featured === true,
-        tags,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
-      };
-    });
+    let products = sourceProducts.map((row: any) => formatDbProduct(row));
 
     if (search) {
       products = products.filter(
@@ -191,37 +145,16 @@ export async function POST(request: NextRequest) {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '');
 
-    const id = product.id || slug || `prod_${Date.now()}`;
-    const stock = Number(product.stockQuantity ?? product.stock ?? 50);
+    const id = product.id || slug || `kit-${Date.now()}`;
+    const dbPayload = {
+      id,
+      ...buildProductDbUpdate({ ...product, slug }, true),
+    };
 
     const supabase = createServerClient();
     const { data: saved, error } = await supabase
       .from('products')
-      .upsert({
-        id,
-        name: product.name.trim(),
-        slug,
-        short_description: product.shortDescription || '',
-        description: product.description || '',
-        price: Number(product.price || 0),
-        compare_at_price: product.compareAtPrice ? Number(product.compareAtPrice) : null,
-        category_id: product.categoryId || 'fun-paint-kit',
-        collection_id: product.collectionId || 'dinosaur',
-        images: JSON.stringify(product.images || ['/logo.png']),
-        kit_contents: JSON.stringify(product.kitContents || []),
-        age_group: product.ageGroup || '5+',
-        difficulty: product.difficulty || 'beginner',
-        paint_type: product.paintType || 'Tempera (Washable)',
-        figure_count: Number(product.figureCount || 1),
-        figure_size: product.figureSize || 'medium',
-        weight_grams: Number(product.weightGrams || 250),
-        stock: stock,
-        stock_quantity: stock,
-        is_active: product.isActive !== false,
-        is_featured: product.isFeatured === true,
-        tags: JSON.stringify(product.tags || []),
-        updated_at: new Date().toISOString(),
-      })
+      .upsert(dbPayload)
       .select()
       .single();
 
@@ -235,18 +168,21 @@ export async function POST(request: NextRequest) {
       action: 'products.upsert',
       resourceType: 'product',
       resourceId: id,
-      changes: product,
+      changes: dbPayload,
       ipAddress: request.headers.get('x-forwarded-for') || undefined,
       userAgent: request.headers.get('user-agent') || undefined,
     });
 
+    revalidatePath('/');
+    revalidatePath('/shop');
     revalidatePath('/products');
     revalidatePath(`/products/${slug}`);
+    revalidatePath('/collections');
     revalidatePath('/admin/products');
 
     return NextResponse.json({
       success: true,
-      product: saved,
+      product: formatDbProduct(saved),
       message: `Product ${product.name} saved successfully`,
     });
   } catch (error: any) {

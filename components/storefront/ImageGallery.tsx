@@ -20,7 +20,7 @@ export default function ImageGallery({
 }: ImageGalleryProps) {
   const displayImages = images.length > 0 ? images : ['/logo.png'];
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [imgErrorMap, setImgErrorMap] = useState<Record<number, boolean>>({});
+  const [failedSrcs, setFailedSrcs] = useState<Record<string, boolean>>({});
   const [isZoomOpen, setIsZoomOpen] = useState(false);
 
   const [emblaMainRef, emblaMainApi] = useEmblaCarousel({
@@ -69,7 +69,14 @@ export default function ImageGallery({
     return () => window.removeEventListener('keydown', handleKey);
   }, [isZoomOpen, emblaMainApi]);
 
-  const getSrc = (idx: number) => (imgErrorMap[idx] ? '/logo.png' : displayImages[idx]);
+  const getSrc = (idx: number) => {
+    const raw = displayImages[idx];
+    return raw && !failedSrcs[raw] ? raw : '/logo.png';
+  };
+  const markFailed = (idx: number) => {
+    const raw = displayImages[idx];
+    if (raw) setFailedSrcs((prev) => ({ ...prev, [raw]: true }));
+  };
 
   return (
     <div className={`space-y-3.5 ${className}`} aria-label="Product Image Gallery">
@@ -90,7 +97,7 @@ export default function ImageGallery({
                   priority={idx === 0}
                   sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 45vw"
                   className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                  onError={() => setImgErrorMap((prev) => ({ ...prev, [idx]: true }))}
+                  onError={() => markFailed(idx)}
                 />
               </div>
             ))}
@@ -178,7 +185,7 @@ export default function ImageGallery({
                   fill
                   sizes="72px"
                   className="object-cover"
-                  onError={() => setImgErrorMap((prev) => ({ ...prev, [idx]: true }))}
+                  onError={() => markFailed(idx)}
                 />
               </button>
             ))}

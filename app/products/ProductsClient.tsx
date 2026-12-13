@@ -54,12 +54,20 @@ export default function ProductsClient({
   initialProducts?: Product[];
 }) {
   const adminProducts = useAdminStore((state) => state.products);
+  const productsLoadedFromDb = useAdminStore((state) => state.productsLoadedFromDb);
+
+  useEffect(() => {
+    useAdminStore.getState().fetchProducts(true);
+  }, []);
+
   const products =
-    adminProducts && adminProducts.length > 0
+    productsLoadedFromDb
       ? adminProducts
       : initialProducts && initialProducts.length > 0
         ? initialProducts
-        : defaultProducts;
+        : adminProducts && adminProducts.length > 0
+          ? adminProducts
+          : defaultProducts;
 
   const [activeCategory, setActiveCategory] = useState<string>('All');
   const [activeAge, setActiveAge] = useState<string>('All');

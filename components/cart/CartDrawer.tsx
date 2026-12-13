@@ -24,7 +24,6 @@ export default function CartDrawer() {
   const appliedCoupon = useCartStore((state) => state.appliedCoupon);
   const setAppliedCoupon = useCartStore((state) => state.setAppliedCoupon);
   const reconcileProducts = useCartStore((state) => state.reconcileProducts);
-  const getCoupon = useAdminStore((state) => state.getCoupon);
   const productsLoadedFromDb = useAdminStore((state) => state.productsLoadedFromDb);
   const adminProducts = useAdminStore((state) => state.products);
 
@@ -37,8 +36,25 @@ export default function CartDrawer() {
 
   useEffect(() => {
     setMounted(true);
-    useAdminStore.getState().fetchProducts();
+    useAdminStore.getState().fetchProducts(true);
+    useAdminStore.getState().fetchCoupons();
   }, []);
+
+  useEffect(() => {
+    if (!appliedCoupon?.code) return;
+    let cancelled = false;
+    fetch(`/api/coupons?code=${encodeURIComponent(appliedCoupon.code)}`, { cache: 'no-store' })
+      .then((res) => res.json().then((d) => ({ ok: res.ok, d })))
+      .then(({ ok, d }) => {
+        if (!cancelled && (!ok || !d?.valid)) {
+          setAppliedCoupon(null);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [appliedCoupon?.code, isOpen, setAppliedCoupon]);
 
   useEffect(() => {
     if (productsLoadedFromDb && adminProducts.length > 0) {
@@ -90,66 +106,66 @@ export default function CartDrawer() {
   // Authoritative discount calculation
   let discountAmount = 0;
   if (appliedCoupon) {
-    if (appliedCoupon.discountType === 'percentage') {
-      const pct = appliedCoupon.discountValue > 1 ? appliedCoupon.discountValue / 100 : appliedCoupon.discountValue;
-      discountAmount = Math.round(cartSubtotal * pct);
-    } else {
-      discountAmount = Math.min(cartSubtotal, appliedCoupon.discountValue);
+    const minOrder = Number(appliedCoupon.minOrderAmount || 0);
+    if (cartSubtotal >= minOrder) {
+      if (appliedCoupon.discountType === 'percentage') {
+        const pct = appliedCoupon.discountValue > 1 ? appliedCoupon.discountValue / 100 : appliedCoupon.discountValue;
+        discountAmount = Math.round(cartSubtotal * pct);
+        if (appliedCoupon.maxDiscountAmount) {
+          discountAmount = Math.min(discountAmount, Number(appliedCoupon.maxDiscountAmount));
+        }
+      } else {
+        discountAmount = Math.min(cartSubtotal, appliedCoupon.discountValue);
+      }
     }
   }
 
   const finalTotal = Math.max(0, cartSubtotal + shippingFee + giftWrapFee - discountAmount);
   const totalItemCount = items.reduce((acc: number, item: any) => acc + (item.quantity || 1), 0);
 
-  const handleApplyCoupon = () => {
+  const handleApplyCoupon = async () => {
     const code = couponInput.trim().toUpperCase();
     if (!code) {
       toast.error('Please enter a coupon code');
       setMascotTrigger('error');
       setMascotTriggerKey((k) => k + 1);
-      setMascotHint('Enter FIRST10 or CRAFT50!');
+      setMascotHint('Enter a valid promo code!');
       return;
     }
 
-    const found = typeof getCoupon === 'function' ? getCoupon(code) : undefined;
-    if (found && (found.isActive === undefined || found.isActive === true)) {
+    try {
+      const res = await fetch(`/api/coupons?code=${encodeURIComponent(code)}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.valid || !data?.coupon) {
+        setMascotTrigger('error');
+        setMascotTriggerKey((k) => k + 1);
+        setMascotHint('That promo code is invalid or expired.');
+        toast.error(data?.error || 'Invalid or expired promo code');
+        return;
+      }
+
+      const c = data.coupon;
+      if (c.minOrderAmount && cartSubtotal < Number(c.minOrderAmount)) {
+        setMascotTrigger('error');
+        setMascotTriggerKey((k) => k + 1);
+        setMascotHint(`Add ₹${Number(c.minOrderAmount) - cartSubtotal} more to use ${c.code}`);
+        toast.error(`Minimum order ₹${c.minOrderAmount} required for ${c.code}`);
+        return;
+      }
+
       setAppliedCoupon({
-        code: found.code,
-        discountValue: found.discountValue,
-        discountType: found.discountType === 'percentage' ? 'percentage' : 'fixed',
+        code: c.code,
+        discountValue: Number(c.discountValue),
+        discountType: c.discountType === 'fixed' ? 'fixed' : 'percentage',
+        maxDiscountAmount: c.maxDiscountAmount ? Number(c.maxDiscountAmount) : undefined,
+        minOrderAmount: c.minOrderAmount ? Number(c.minOrderAmount) : undefined,
       });
       setMascotTrigger('add');
       setMascotTriggerKey((k) => k + 1);
-      setMascotHint(`${found.code} applied! 🎨`);
-      toast.success(`Coupon ${found.code} applied successfully! 🎉`);
-    } else {
-      // Fallback for default promo codes
-      if (code === 'FIRST10' || code === 'WELCOME10') {
-        setAppliedCoupon({
-          code,
-          discountValue: 10,
-          discountType: 'percentage',
-        });
-        setMascotTrigger('add');
-        setMascotTriggerKey((k) => k + 1);
-        setMascotHint(`${code} applied! 🎨`);
-        toast.success(`Coupon ${code} applied (10% OFF)! 🎉`);
-      } else if (code === 'CRAFT50') {
-        setAppliedCoupon({
-          code,
-          discountValue: 50,
-          discountType: 'fixed',
-        });
-        setMascotTrigger('add');
-        setMascotTriggerKey((k) => k + 1);
-        setMascotHint('CRAFT50 applied! 🎨');
-        toast.success(`Coupon ${code} applied (₹50 OFF)! 🎉`);
-      } else {
-        setMascotTrigger('error');
-        setMascotTriggerKey((k) => k + 1);
-        setMascotHint('Oops! Try FIRST10 or CRAFT50');
-        toast.error('Invalid or expired promo code');
-      }
+      setMascotHint(`${c.code} applied! 🎨`);
+      toast.success(`Coupon ${c.code} applied successfully! 🎉`);
+    } catch {
+      toast.error('Could not validate promo code');
     }
   };
 
@@ -389,7 +405,7 @@ export default function CartDrawer() {
                       <div className="flex gap-2">
                         <input
                           type="text"
-                          placeholder="e.g. FIRST10, CRAFT50"
+                          placeholder="Enter promo code"
                           value={couponInput}
                           onChange={(e) => setCouponInput(e.target.value)}
                           onKeyDown={(e) => {

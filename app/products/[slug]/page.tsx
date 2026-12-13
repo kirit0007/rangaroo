@@ -1,11 +1,32 @@
 import { Metadata } from 'next';
 import { getProductBySlug, products as defaultProducts } from '@/data/products';
+import { createServerClient } from '@/lib/supabase/server';
+import {
+  fetchStorefrontProductsServer,
+  findProductRowByIdentifier,
+  formatDbProduct,
+} from '@/lib/products/productMapper';
 import ProductClient from './ProductClient';
 import { notFound } from 'next/navigation';
 
+export const dynamic = 'force-dynamic';
+
+async function resolveProductBySlugServer(slug: string) {
+  try {
+    const supabase = createServerClient();
+    const row = await findProductRowByIdentifier(supabase, slug);
+    if (row && row.is_active !== false) {
+      return formatDbProduct(row);
+    }
+  } catch (err) {
+    console.warn('[ProductDetailPage] DB lookup failed, falling back to static catalog:', err);
+  }
+  return defaultProducts.find((p) => p.slug === slug || p.id === slug) || getProductBySlug(slug) || null;
+}
+
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const product = defaultProducts.find(p => p.slug === slug || p.id === slug) || getProductBySlug(slug);
+  const product = await resolveProductBySlugServer(slug);
 
   if (!product) {
     return { title: 'Product Not Found | Rangaroo' };
@@ -28,14 +49,15 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function ProductDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const product = defaultProducts.find(p => p.slug === slug || p.id === slug) || getProductBySlug(slug);
+  const product = await resolveProductBySlugServer(slug);
 
   if (!product) {
     notFound();
   }
 
-  const relatedProducts = defaultProducts
-    .filter(p => p.collectionId === product.collectionId && p.id !== product.id)
+  const catalog = await fetchStorefrontProductsServer();
+  const relatedProducts = catalog
+    .filter((p) => p.collectionId === product.collectionId && p.id !== product.id && p.isActive !== false)
     .slice(0, 4);
 
   const productJsonLd = {
@@ -43,7 +65,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
     '@type': 'Product',
     name: product.name,
     description: product.description,
-    image: product.images?.map(img => `https://www.rangaroo.store${img}`) || [],
+    image: product.images?.map((img) => (img.startsWith('http') ? img : `https://www.rangaroo.store${img}`)) || [],
     brand: {
       '@type': 'Brand',
       name: 'Rangaroo',

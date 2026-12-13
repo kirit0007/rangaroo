@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Palette, Shield, Gift, Star, ArrowRight, Brush, Sparkles, Truck, Box } from 'lucide-react';
+import type { Product } from '@/types';
 import { getFeaturedProducts } from '@/data/products';
 import ProductCard from '@/components/product/ProductCard';
 import ReviewSkeleton from '@/components/reviews/ReviewSkeleton';
@@ -12,15 +13,45 @@ import RangooRive from '@/components/mascot/RangooRive';
 import { useCartStore } from '@/store/cartStore';
 import { useAdminStore } from '@/store/adminStore';
 
-const HERO_SPEECH_BUBBLES = [
+const BASE_HERO_SPEECH_BUBBLES = [
   'Hi! Tap me or pick a paint kit! 🎨',
   '100% non-toxic & kid-safe colors! ✨',
   'Free delivery on orders ₹499+ 🚚',
-  'Use code FIRST10 for 10% off! 🎁',
 ];
 
-export default function HomePage() {
-  const featuredProducts = getFeaturedProducts().slice(0, 4);
+export default function HomePage({ initialProducts }: { initialProducts?: Product[] }) {
+  const storeProducts = useAdminStore((state) => state.products);
+  const productsLoadedFromDb = useAdminStore((state) => state.productsLoadedFromDb);
+  const coupons = useAdminStore((state) => state.coupons) || [];
+
+  useEffect(() => {
+    useAdminStore.getState().fetchProducts(true);
+    useAdminStore.getState().fetchSiteSettings();
+    useAdminStore.getState().fetchCoupons();
+  }, []);
+
+  const catalogSource =
+    productsLoadedFromDb && storeProducts.length > 0
+      ? storeProducts
+      : initialProducts && initialProducts.length > 0
+        ? initialProducts
+        : getFeaturedProducts();
+
+  const activeCatalog = catalogSource.filter((p) => p.isActive !== false);
+  const featuredCandidates = activeCatalog.filter((p) => p.isFeatured);
+  const featuredProducts = (featuredCandidates.length > 0 ? featuredCandidates : activeCatalog).slice(0, 4);
+
+  const heroSpeechBubbles = coupons.length > 0
+    ? [
+        ...BASE_HERO_SPEECH_BUBBLES,
+        `Use code ${coupons[0].code} for ${
+          coupons[0].discountType === 'fixed'
+            ? `₹${coupons[0].discountValue} off`
+            : `${coupons[0].discountValue}% off`
+        }! 🎁`,
+      ]
+    : BASE_HERO_SPEECH_BUBBLES;
+
   const items = useCartStore((state) => state.items) || [];
   const freeShippingThreshold =
     useAdminStore((state) => state.siteSettings?.freeShippingThreshold) || 499;
@@ -155,8 +186,8 @@ export default function HomePage() {
                 interactive
                 isCartEmpty={items.length === 0}
                 hasFreeShipping={items.length > 0 && cartSubtotal >= freeShippingThreshold}
-                message={HERO_SPEECH_BUBBLES[heroTipIdx]}
-                onTap={() => setHeroTipIdx((prev) => (prev + 1) % HERO_SPEECH_BUBBLES.length)}
+                message={heroSpeechBubbles[heroTipIdx % heroSpeechBubbles.length]}
+                onTap={() => setHeroTipIdx((prev) => (prev + 1) % heroSpeechBubbles.length)}
                 ariaLabel="Rangoo the Kangaroo Artist Mascot — hover to wave, tap to jump"
               />
             </div>

@@ -4,6 +4,8 @@ import { requireAdminPermission } from '@/lib/admin/adminAuth';
 import { Coupon } from '@/types';
 import { revalidatePath } from 'next/cache';
 
+export const dynamic = 'force-dynamic';
+
 export const defaultCoupons: Coupon[] = [
   {
     code: 'FIRST10',
@@ -58,7 +60,7 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: 'Coupon has expired' }, { status: 400 });
       }
 
-      if (coupon.max_uses !== null && coupon.max_uses !== undefined && Number(coupon.used_count) >= Number(coupon.max_uses)) {
+      if (coupon.max_uses !== null && coupon.max_uses !== undefined && Number(coupon.used_count || 0) >= Number(coupon.max_uses)) {
         return NextResponse.json({ error: 'Coupon usage limit reached' }, { status: 400 });
       }
 
@@ -84,27 +86,45 @@ export async function GET(request: NextRequest) {
       .from('coupons')
       .select('*');
 
-    if (!error && dbCoupons && dbCoupons.length > 0) {
-      const formatted: Coupon[] = dbCoupons.map((row: any) => {
-        const maxDisc = row.max_discount !== undefined && row.max_discount !== null
-          ? Number(row.max_discount)
-          : (row.max_discount_amount !== undefined && row.max_discount_amount !== null ? Number(row.max_discount_amount) : undefined);
+    if (!error && Array.isArray(dbCoupons)) {
+      const now = new Date();
+      const formatted: Coupon[] = dbCoupons
+        .filter((row: any) => {
+          if (row.is_active === false) return false;
+          if (row.valid_from && new Date(row.valid_from) > now) return false;
+          if (row.valid_until && new Date(row.valid_until) < now) return false;
+          if (row.max_uses !== null && row.max_uses !== undefined && Number(row.used_count || 0) >= Number(row.max_uses)) {
+            return false;
+          }
+          return true;
+        })
+        .map((row: any) => {
+          const maxDisc = row.max_discount !== undefined && row.max_discount !== null
+            ? Number(row.max_discount)
+            : (row.max_discount_amount !== undefined && row.max_discount_amount !== null ? Number(row.max_discount_amount) : undefined);
 
-        return {
-          code: row.code,
-          discountType: (row.discount_type || row.discountType || 'percentage').toLowerCase(),
-          discountValue: Number(row.discount_value || row.discountValue),
-          minOrderAmount: row.min_order_amount !== null && row.min_order_amount !== undefined ? Number(row.min_order_amount) : undefined,
-          maxDiscountAmount: maxDisc,
-        };
-      });
-      return NextResponse.json({ coupons: formatted, source: 'supabase' });
+          return {
+            code: row.code,
+            discountType: (row.discount_type || row.discountType || 'percentage').toLowerCase(),
+            discountValue: Number(row.discount_value || row.discountValue),
+            minOrderAmount: row.min_order_amount !== null && row.min_order_amount !== undefined ? Number(row.min_order_amount) : undefined,
+            maxDiscountAmount: maxDisc,
+          };
+        });
+      return NextResponse.json(
+        { coupons: formatted, source: 'supabase' },
+        {
+          headers: {
+            'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+          },
+        }
+      );
     }
 
-    return NextResponse.json({ coupons: defaultCoupons, source: 'default_fallback' });
+    return NextResponse.json({ coupons: [], source: 'error_fallback' }, { status: 500 });
   } catch (err: any) {
     console.error('Error fetching coupons from Supabase:', err);
-    return NextResponse.json({ coupons: defaultCoupons, source: 'default_fallback' });
+    return NextResponse.json({ coupons: [], source: 'error_fallback' }, { status: 500 });
   }
 }
 
@@ -137,13 +157,17 @@ export async function POST(request: NextRequest) {
 
     const { error: upsertError } = await supabase
       .from('coupons')
-      .upsert(insertPayload);
+      .upsert(insertPayload, { onConflict: 'code' });
 
     if (upsertError) {
-      console.warn('[Supabase Coupon Upsert Warning]', upsertError.message);
+      console.error('[Supabase Coupon Upsert Error]', upsertError.message);
+      return NextResponse.json({ error: upsertError.message || 'Database upsert failed' }, { status: 400 });
     }
 
+    revalidatePath('/');
+    revalidatePath('/checkout');
     revalidatePath('/admin');
+    revalidatePath('/admin/coupons');
 
     return NextResponse.json({ success: true, coupon });
   } catch (err: unknown) {
@@ -175,7 +199,10 @@ export async function DELETE(request: NextRequest) {
       throw new Error(deleteError.message || 'Database deletion failed');
     }
 
+    revalidatePath('/');
+    revalidatePath('/checkout');
     revalidatePath('/admin');
+    revalidatePath('/admin/coupons');
 
     return NextResponse.json({ success: true });
   } catch (err: unknown) {

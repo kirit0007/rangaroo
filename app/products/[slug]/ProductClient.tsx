@@ -32,7 +32,7 @@ export default function ProductClient({
   const storeProducts = useAdminStore((state) => state.products) || defaultProducts;
 
   useEffect(() => {
-    useAdminStore.getState().fetchProducts();
+    useAdminStore.getState().fetchProducts(true);
   }, []);
 
   const product = useMemo(() => {

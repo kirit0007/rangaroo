@@ -55,12 +55,18 @@ export default function CheckoutPage() {
 
   // Promo code state (initialized from persisted Cart Drawer coupon if present)
   const [couponCode, setCouponCode] = useState('');
-  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountValue: number; discountType: string } | null>(null);
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    discountValue: number;
+    discountType: string;
+    maxDiscountAmount?: number;
+    minOrderAmount?: number;
+  } | null>(null);
   const [mascotEvent, setMascotEvent] = useState<{ event: RangooTriggerEvent; key: number }>({
     event: null,
     key: 0,
   });
-  const [mascotTip, setMascotTip] = useState('Try code FIRST10 for 10% off! 🎁');
+  const [mascotTip, setMascotTip] = useState('Have a promo code? Apply it below!');
 
   // Frictionless Guest Checkout Form State
   const [formData, setFormData] = useState({
@@ -76,12 +82,33 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     setMounted(true);
-    useAdminStore.getState().fetchProducts();
+    useAdminStore.getState().fetchProducts(true);
+    useAdminStore.getState().fetchCoupons();
     if (storeAppliedCoupon) {
-      setCouponCode(storeAppliedCoupon.code);
-      setAppliedCoupon(storeAppliedCoupon);
+      fetch(`/api/coupons?code=${encodeURIComponent(storeAppliedCoupon.code)}`, { cache: 'no-store' })
+        .then((res) => res.json().then((d) => ({ ok: res.ok, d })))
+        .then(({ ok, d }) => {
+          if (ok && d?.valid && d?.coupon) {
+            setCouponCode(d.coupon.code);
+            setAppliedCoupon({
+              code: d.coupon.code,
+              discountValue: Number(d.coupon.discountValue),
+              discountType: d.coupon.discountType === 'fixed' ? 'fixed' : 'percentage',
+              maxDiscountAmount: d.coupon.maxDiscountAmount ? Number(d.coupon.maxDiscountAmount) : undefined,
+              minOrderAmount: d.coupon.minOrderAmount ? Number(d.coupon.minOrderAmount) : undefined,
+            });
+          } else {
+            setStoreAppliedCoupon(null);
+            setAppliedCoupon(null);
+            setCouponCode('');
+          }
+        })
+        .catch(() => {
+          setCouponCode(storeAppliedCoupon.code);
+          setAppliedCoupon(storeAppliedCoupon);
+        });
     }
-  }, [storeAppliedCoupon]);
+  }, [storeAppliedCoupon, setStoreAppliedCoupon]);
 
   // Sync user details if authenticated
   useEffect(() => {
@@ -145,54 +172,63 @@ export default function CheckoutPage() {
 
   let discountAmount = 0;
   if (appliedCoupon) {
-    if (appliedCoupon.discountType === 'percentage') {
-      const pct = appliedCoupon.discountValue > 1 ? appliedCoupon.discountValue / 100 : appliedCoupon.discountValue;
-      discountAmount = Math.round(cartSubtotal * pct);
-    } else {
-      discountAmount = Math.min(cartSubtotal, appliedCoupon.discountValue);
+    const minOrder = Number(appliedCoupon.minOrderAmount || 0);
+    if (cartSubtotal >= minOrder) {
+      if (appliedCoupon.discountType === 'percentage') {
+        const pct = appliedCoupon.discountValue > 1 ? appliedCoupon.discountValue / 100 : appliedCoupon.discountValue;
+        discountAmount = Math.round(cartSubtotal * pct);
+        if (appliedCoupon.maxDiscountAmount) {
+          discountAmount = Math.min(discountAmount, Number(appliedCoupon.maxDiscountAmount));
+        }
+      } else {
+        discountAmount = Math.min(cartSubtotal, appliedCoupon.discountValue);
+      }
     }
   }
 
   const orderTotal = Math.max(1, cartSubtotal + shippingFee + giftWrapFee - discountAmount);
 
-  const handleApplyCoupon = () => {
+  const handleApplyCoupon = async () => {
     const code = couponCode.trim().toUpperCase();
     if (!code) {
-      setMascotTip('Type a promo code first (like FIRST10)!');
+      setMascotTip('Type a promo code first!');
       setMascotEvent((prev) => ({ event: 'error', key: prev.key + 1 }));
       toast.error('Please enter a coupon code');
       return;
     }
-    const found = typeof getCoupon === 'function' ? getCoupon(code) : undefined;
-    if (found && (found.isActive === undefined || found.isActive === true)) {
+
+    try {
+      const res = await fetch(`/api/coupons?code=${encodeURIComponent(code)}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.valid || !data?.coupon) {
+        setMascotTip('Oops! That code is invalid or expired.');
+        setMascotEvent((prev) => ({ event: 'error', key: prev.key + 1 }));
+        toast.error(data?.error || 'Invalid or expired coupon code');
+        return;
+      }
+
+      const c = data.coupon;
+      if (c.minOrderAmount && cartSubtotal < Number(c.minOrderAmount)) {
+        setMascotTip(`Add ₹${Number(c.minOrderAmount) - cartSubtotal} more for ${c.code}.`);
+        setMascotEvent((prev) => ({ event: 'error', key: prev.key + 1 }));
+        toast.error(`Minimum order ₹${c.minOrderAmount} required for ${c.code}`);
+        return;
+      }
+
       const nextCoupon = {
-        code: found.code,
-        discountValue: found.discountValue,
-        discountType: (found.discountType === 'percentage' ? 'percentage' : 'fixed') as 'percentage' | 'fixed',
+        code: c.code,
+        discountValue: Number(c.discountValue),
+        discountType: (c.discountType === 'fixed' ? 'fixed' : 'percentage') as 'percentage' | 'fixed',
+        maxDiscountAmount: c.maxDiscountAmount ? Number(c.maxDiscountAmount) : undefined,
+        minOrderAmount: c.minOrderAmount ? Number(c.minOrderAmount) : undefined,
       };
       setAppliedCoupon(nextCoupon);
       setStoreAppliedCoupon(nextCoupon);
-      setMascotTip(`Yay! Code ${found.code} unlocked savings! 🎉`);
+      setMascotTip(`Yay! Code ${c.code} unlocked savings! 🎉`);
       setMascotEvent((prev) => ({ event: 'celebrate', key: prev.key + 1 }));
-      toast.success(`Coupon ${found.code} applied! 🎉`);
-    } else if (code === 'FIRST10' || code === 'WELCOME10') {
-      const nextCoupon = { code, discountValue: 10, discountType: 'percentage' as const };
-      setAppliedCoupon(nextCoupon);
-      setStoreAppliedCoupon(nextCoupon);
-      setMascotTip(`Woohoo! 10% OFF with ${code}! 🎉`);
-      setMascotEvent((prev) => ({ event: 'celebrate', key: prev.key + 1 }));
-      toast.success(`Coupon ${code} applied (10% OFF)! 🎉`);
-    } else if (code === 'CRAFT50') {
-      const nextCoupon = { code, discountValue: 50, discountType: 'fixed' as const };
-      setAppliedCoupon(nextCoupon);
-      setStoreAppliedCoupon(nextCoupon);
-      setMascotTip(`Nice! ₹50 OFF with ${code}! 🎉`);
-      setMascotEvent((prev) => ({ event: 'celebrate', key: prev.key + 1 }));
-      toast.success(`Coupon ${code} applied (₹50 OFF)! 🎉`);
-    } else {
-      setMascotTip('Oops! That code didn’t match — try FIRST10.');
-      setMascotEvent((prev) => ({ event: 'error', key: prev.key + 1 }));
-      toast.error('Invalid or expired coupon code');
+      toast.success(`Coupon ${c.code} applied! 🎉`);
+    } catch {
+      toast.error('Unable to validate coupon code');
     }
   };
 
@@ -743,7 +779,7 @@ export default function CheckoutPage() {
                     <input
                       id="couponInput"
                       type="text"
-                      placeholder="e.g. FIRST10"
+                      placeholder="Enter promo code"
                       value={couponCode}
                       onChange={(e) => setCouponCode(e.target.value)}
                       className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl border border-gray-300 uppercase text-xs font-semibold tracking-wider bg-white focus:outline-none focus:ring-2 focus:ring-[#FF5722]"

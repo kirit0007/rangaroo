@@ -1,6 +1,8 @@
 import { Metadata } from 'next';
 import ProductsClient from '@/app/products/ProductsClient';
-import { products as defaultProducts } from '@/data/products';
+import { fetchStorefrontProductsServer } from '@/lib/products/productMapper';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Shop All DIY Craft Paint Kits | Rangaroo',
@@ -17,8 +19,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default function ShopPage() {
-  // Pass catalog from server so initial product grid & H1 render directly in SSR HTML
-  const initialProducts = defaultProducts.filter((p) => p.isActive !== false);
+export default async function ShopPage() {
+  const initialProducts = await fetchStorefrontProductsServer();
   return <ProductsClient initialProducts={initialProducts} />;
 }

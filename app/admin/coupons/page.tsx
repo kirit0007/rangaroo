@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Tag,
   Plus,
@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAdminStore } from '@/store/adminStore';
-import { useAdminSession } from '@/lib/admin/useAdminSession';
+import { getAdminAuthHeaders, useAdminSession } from '@/lib/admin/useAdminSession';
 import { Coupon } from '@/types';
 
 interface ExtendedCoupon extends Coupon {
@@ -32,28 +32,63 @@ interface ExtendedCoupon extends Coupon {
 }
 
 export default function CouponsAdminPage() {
-  const coupons = useAdminStore((state) => state.coupons);
   const addCoupon = useAdminStore((state) => state.addCoupon);
   const removeCoupon = useAdminStore((state) => state.removeCoupon);
   const { hasPermission, effectiveRole } = useAdminSession();
   const canManage = hasPermission('coupons.manage');
 
+  const [adminCoupons, setAdminCoupons] = useState<ExtendedCoupon[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCoupon, setEditingCoupon] = useState<ExtendedCoupon | null>(null);
   const [deleteConfirmCode, setDeleteConfirmCode] = useState<string | null>(null);
 
-  // Enriched coupon list with mock usage analytics
-  const enrichedCoupons: ExtendedCoupon[] = useMemo(() => {
-    return coupons.map((c, idx) => ({
-      ...c,
-      isActive: true,
-      usageCount: 42 + idx * 18,
-      totalSavingsGenerated: (42 + idx * 18) * (c.discountType === 'fixed' ? c.discountValue : 85),
-      expiresAt: '2026-12-31',
-      usageLimit: 500,
-    }));
-  }, [coupons]);
+  const loadAdminCoupons = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const res = await fetch('/api/admin/coupons', {
+        headers: await getAdminAuthHeaders(false),
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const mapped: ExtendedCoupon[] = (Array.isArray(data.coupons) ? data.coupons : []).map((row: any) => {
+          const discType = String(row.discount_type || row.discountType || 'percentage').toLowerCase() === 'fixed'
+            ? 'fixed'
+            : 'percentage';
+          const discValue = Number(row.discount_value ?? row.discountValue ?? 0);
+          const usedCount = Number(row.used_count ?? 0);
+          const maxCap = row.max_discount_amount ?? row.max_discount ?? row.maxDiscountAmount;
+          return {
+            id: row.id,
+            code: row.code,
+            discountType: discType,
+            discountValue: discValue,
+            minOrderAmount: row.min_order_amount !== null && row.min_order_amount !== undefined ? Number(row.min_order_amount) : undefined,
+            maxDiscountAmount: maxCap !== null && maxCap !== undefined ? Number(maxCap) : undefined,
+            isActive: row.is_active !== false,
+            usageCount: usedCount,
+            totalSavingsGenerated: usedCount * (discType === 'fixed' ? discValue : 85),
+            expiresAt: row.valid_until ? String(row.valid_until).slice(0, 10) : undefined,
+            usageLimit: row.max_uses ?? row.usage_limit ?? undefined,
+          };
+        });
+        setAdminCoupons(mapped);
+        useAdminStore.getState().fetchCoupons();
+      }
+    } catch (err) {
+      console.error('Failed to load admin coupons:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAdminCoupons();
+  }, [loadAdminCoupons]);
+
+  const enrichedCoupons = adminCoupons;
 
   const [formData, setFormData] = useState({
     code: '',
@@ -128,8 +163,12 @@ export default function CouponsAdminPage() {
           formData.discountType === 'percentage' && formData.maxDiscountAmount
             ? Number(formData.maxDiscountAmount)
             : undefined,
-      });
+        usageLimit: formData.usageLimit ? Number(formData.usageLimit) : undefined,
+        validUntil: formData.expiresAt || undefined,
+        isActive: formData.isActive,
+      } as Coupon & { usageLimit?: number; validUntil?: string; isActive?: boolean });
 
+      await loadAdminCoupons();
       toast.success(`Coupon ${cleanCode} active and synchronized!`);
       setIsModalOpen(false);
     } catch (err: any) {
@@ -141,6 +180,7 @@ export default function CouponsAdminPage() {
     try {
       await removeCoupon(code);
       setDeleteConfirmCode(null);
+      await loadAdminCoupons();
       toast.success(`Coupon ${code} deleted`);
     } catch (err: any) {
       toast.error(err.message || 'Failed to delete coupon');
@@ -277,9 +317,15 @@ export default function CouponsAdminPage() {
 
                     {/* Active Status */}
                     <td className="px-4 py-3.5">
-                      <span className="inline-flex items-center text-[10px] uppercase font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                        <CheckCircle2 className="w-3 h-3 mr-1" /> Active
-                      </span>
+                      {c.isActive !== false ? (
+                        <span className="inline-flex items-center text-[10px] uppercase font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                          <CheckCircle2 className="w-3 h-3 mr-1" /> Active
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center text-[10px] uppercase font-bold text-stone-600 bg-stone-100 border border-stone-200 px-2 py-0.5 rounded-full">
+                          <XCircle className="w-3 h-3 mr-1" /> Inactive
+                        </span>
+                      )}
                     </td>
 
                     {/* Actions */}
@@ -307,14 +353,20 @@ export default function CouponsAdminPage() {
                 );
               })}
 
-              {filteredCoupons.length === 0 && (
+              {isLoading ? (
+                <tr>
+                  <td colSpan={8} className="py-12 text-center text-stone-400">
+                    <p className="font-medium text-sm">Loading coupons...</p>
+                  </td>
+                </tr>
+              ) : filteredCoupons.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-stone-400">
                     <Tag className="w-8 h-8 mx-auto mb-2 opacity-50" />
                     <p className="font-medium text-sm">No promotional coupons found</p>
                   </td>
                 </tr>
-              )}
+              ) : null}
             </tbody>
           </table>
         </div>

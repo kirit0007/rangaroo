@@ -1,7 +1,10 @@
 import { Metadata } from 'next';
-import { getCollectionBySlug, getProductsByCollection } from '@/data/products';
+import { getCollectionBySlug } from '@/data/products';
+import { fetchStorefrontProductsServer } from '@/lib/products/productMapper';
 import CollectionClient from './CollectionClient';
 import { notFound } from 'next/navigation';
+
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -40,7 +43,10 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   const displayName = collection.name.endsWith('Collection')
     ? collection.name
     : `${collection.name} Collection`;
-  const products = getProductsByCollection(collection.id);
+  const catalog = await fetchStorefrontProductsServer();
+  const products = catalog.filter(
+    (p) => p.collectionId === collection.id && p.isActive !== false
+  );
 
   const breadcrumbJsonLd = {
     '@context': 'https://schema.org',

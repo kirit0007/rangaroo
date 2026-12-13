@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import ProductCard from '@/components/product/ProductCard';
 import { useAdminStore } from '@/store/adminStore';
@@ -12,7 +12,14 @@ export default function SearchClient() {
   const query = searchParams.get('q') || '';
   
   const adminProducts = useAdminStore((state) => state.products);
-  const allProducts = adminProducts && adminProducts.length > 0 ? adminProducts : defaultProducts;
+  const productsLoadedFromDb = useAdminStore((state) => state.productsLoadedFromDb);
+
+  useEffect(() => {
+    useAdminStore.getState().fetchProducts(true);
+  }, []);
+
+  const allProducts = (productsLoadedFromDb || (adminProducts && adminProducts.length > 0) ? adminProducts : defaultProducts)
+    .filter((p) => p.isActive !== false);
   
   const results = useMemo(() => {
     if (!query) return [];

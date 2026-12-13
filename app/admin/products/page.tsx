@@ -107,11 +107,8 @@ export default function ProductsAdminPage() {
         });
         if (!res.ok || cancelled) return;
         const data = await res.json();
-        if (Array.isArray(data.products) && data.products.length > 0 && !cancelled) {
-          const current = useAdminStore.getState().products || [];
-          const dbIds = new Set(data.products.map((p: Product) => p.id));
-          const remainingLocal = current.filter((p) => !dbIds.has(p.id));
-          useAdminStore.setState({ products: [...data.products, ...remainingLocal] });
+        if (Array.isArray(data.products) && !cancelled) {
+          useAdminStore.setState({ products: data.products, productsLoadedFromDb: true });
         }
       } catch (err) {
         console.warn('Failed to sync products from API:', err);
@@ -330,10 +327,6 @@ export default function ProductsAdminPage() {
     };
 
     if (editingProduct) {
-      updateProduct(editingProduct.id, productPayload);
-      setIsModalOpen(false);
-      toast.success('Product updated successfully!');
-
       try {
         const headers = await getAuthHeaders(true);
         const res = await fetch(`/api/admin/products/${encodeURIComponent(editingProduct.id)}`, {
@@ -341,22 +334,19 @@ export default function ProductsAdminPage() {
           headers,
           body: JSON.stringify(productPayload),
         });
+        const resData = await res.json().catch(() => ({}));
         if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          if (res.status === 403 || res.status >= 500) {
-            toast.error(errData?.error || 'Failed to sync product changes to server');
-          } else {
-            console.warn('[Products Admin] PATCH sync warning:', errData?.error || res.status);
-          }
+          toast.error(resData?.error || `Failed to save product changes (${res.status})`);
+          return;
         }
-      } catch (err) {
-        console.warn('[Products Admin] PATCH request failed:', err);
+        updateProduct(editingProduct.id, resData.product || productPayload);
+        await useAdminStore.getState().fetchProducts(true);
+        setIsModalOpen(false);
+        toast.success('Product updated and synced live!');
+      } catch (err: any) {
+        toast.error(err?.message || 'Failed to sync product changes to server');
       }
     } else {
-      addProduct(productPayload);
-      setIsModalOpen(false);
-      toast.success('Product created and added to catalog!');
-
       try {
         const headers = await getAuthHeaders(true);
         const res = await fetch('/api/admin/products', {
@@ -364,16 +354,17 @@ export default function ProductsAdminPage() {
           headers,
           body: JSON.stringify({ product: productPayload }),
         });
+        const resData = await res.json().catch(() => ({}));
         if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          if (res.status === 403 || res.status >= 500) {
-            toast.error(errData?.error || 'Failed to save new product to server');
-          } else {
-            console.warn('[Products Admin] POST sync warning:', errData?.error || res.status);
-          }
+          toast.error(resData?.error || `Failed to create product (${res.status})`);
+          return;
         }
-      } catch (err) {
-        console.warn('[Products Admin] POST request failed:', err);
+        addProduct(resData.product || productPayload);
+        await useAdminStore.getState().fetchProducts(true);
+        setIsModalOpen(false);
+        toast.success('Product created and synced live!');
+      } catch (err: any) {
+        toast.error(err?.message || 'Failed to save new product to server');
       }
     }
   };
@@ -381,7 +372,6 @@ export default function ProductsAdminPage() {
   const handleToggleActive = async (productId: string, currentStatus: boolean) => {
     const nextActive = !currentStatus;
     updateProduct(productId, { isActive: nextActive });
-    toast.success(`Product ${nextActive ? 'activated' : 'hidden from store'}`);
 
     try {
       const headers = await getAuthHeaders(true);
@@ -390,36 +380,38 @@ export default function ProductsAdminPage() {
         headers,
         body: JSON.stringify({ isActive: nextActive }),
       });
+      const errData = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        if (res.status === 403 || res.status >= 500) {
-          toast.error(errData?.error || 'Failed to update product status on server');
-        }
+        updateProduct(productId, { isActive: currentStatus });
+        toast.error(errData?.error || `Failed to update product status (${res.status})`);
+        return;
       }
-    } catch (err) {
-      console.warn('[Products Admin] Toggle active failed:', err);
+      await useAdminStore.getState().fetchProducts(true);
+      toast.success(`Product ${nextActive ? 'activated' : 'hidden from store'}`);
+    } catch (err: any) {
+      updateProduct(productId, { isActive: currentStatus });
+      toast.error(err?.message || 'Failed to update product status');
     }
   };
 
   const handleDelete = async (productId: string) => {
-    deleteProduct(productId);
-    setIsDeleteConfirmOpen(null);
-    toast.success('Product removed from catalog');
-
     try {
       const headers = await getAuthHeaders(false);
       const res = await fetch(`/api/admin/products/${encodeURIComponent(productId)}`, {
         method: 'DELETE',
         headers,
       });
+      const errData = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        if (res.status === 403 || res.status >= 500) {
-          toast.error(errData?.error || 'Failed to delete product from server');
-        }
+        toast.error(errData?.error || `Failed to delete product (${res.status})`);
+        return;
       }
-    } catch (err) {
-      console.warn('[Products Admin] Delete request failed:', err);
+      deleteProduct(productId);
+      setIsDeleteConfirmOpen(null);
+      await useAdminStore.getState().fetchProducts(true);
+      toast.success('Product deleted from catalog');
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to delete product from server');
     }
   };
 

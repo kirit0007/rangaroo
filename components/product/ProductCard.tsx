@@ -21,7 +21,7 @@ export default function ProductCard({ product }: ProductCardProps) {
   const toggleWishlist = useWishlistStore((state) => state.toggleWishlist);
   const isInWishlist = useWishlistStore((state) => state.isInWishlist(product.id));
 
-  const [imgError, setImgError] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   
   const discount = product.compareAtPrice 
     ? calculateDiscount(product.price, product.compareAtPrice) 
@@ -53,7 +53,8 @@ export default function ProductCard({ product }: ProductCardProps) {
     }
   };
 
-  const imgSrc = !imgError && product.images?.[0] ? product.images[0] : '/logo.png';
+  const primarySrc = product.images?.[0];
+  const imgSrc = primarySrc && primarySrc !== failedSrc ? primarySrc : '/logo.png';
 
   return (
     <motion.div 
@@ -99,7 +100,7 @@ export default function ProductCard({ product }: ProductCardProps) {
           alt={`${product.name} - Non-toxic DIY plaster craft kit for kids`}
           fill
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 25vw"
-          onError={() => setImgError(true)}
+          onError={() => setFailedSrc(primarySrc || '/logo.png')}
           className="object-cover group-hover:scale-105 transition-transform duration-500"
         />
       </Link>
