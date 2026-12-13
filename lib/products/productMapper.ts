@@ -123,6 +123,10 @@ export function buildProductDbUpdate(input: Record<string, any>, isCreate = fals
 
   if (isCreate) {
     payload.created_at = input.createdAt || new Date().toISOString();
+    payload.short_description = payload.short_description ?? '';
+    payload.description = payload.description ?? (payload.short_description || String(input.name || 'DIY Paint Kit'));
+    payload.paint_type = payload.paint_type ?? 'Tempera (Washable)';
+    payload.figure_count = payload.figure_count ?? 1;
     payload.category_id = payload.category_id || 'fun-paint-kit';
     payload.collection_id = payload.collection_id || 'dinosaur';
     payload.images = payload.images || ['/logo.png'];
