@@ -41,11 +41,53 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      // Trademark rename redirects (301)
+      {
+        source: '/products/creative-harry-potter-paint-kit',
+        destination: '/products/creative-wizarding-magic-paint-kit',
+        statusCode: 301,
+      },
+      {
+        source: '/products/signature-harry-potter-collection',
+        destination: '/products/signature-wizarding-magic-collection',
+        statusCode: 301,
+      },
+      // Legacy indexed routes (301)
+      { source: '/bulk-orders', destination: '/contact', statusCode: 301 },
+      { source: '/policies', destination: '/shipping-policy', statusCode: 301 },
+      { source: '/product/:slug', destination: '/products/:slug', statusCode: 301 },
+      { source: '/track-order', destination: '/track', statusCode: 301 },
+      { source: '/cart', destination: '/checkout', statusCode: 301 },
+      // Duplicate short collection slugs → canonical full slugs (301)
+      { source: '/collections/dinosaur', destination: '/collections/dinosaur-collection', statusCode: 301 },
+      { source: '/collections/space', destination: '/collections/space-collection', statusCode: 301 },
+      { source: '/collections/vehicle', destination: '/collections/vehicle-collection', statusCode: 301 },
+      { source: '/collections/animal', destination: '/collections/animal-collection', statusCode: 301 },
+      { source: '/collections/food', destination: '/collections/food-collection', statusCode: 301 },
+      { source: '/collections/cartoon', destination: '/collections/cartoon-collection', statusCode: 301 },
+      { source: '/collections/princess', destination: '/collections/princess-collection', statusCode: 301 },
+      { source: '/collections/wizarding-magic', destination: '/collections/wizarding-magic-collection', statusCode: 301 },
+    ];
+  },
   async headers() {
     return [
       {
         source: '/:path*',
         headers: securityHeaders,
+      },
+      {
+        source: '/mascot/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+        ],
+      },
+      {
+        source: '/(logo.webp|logo.png|og-image.jpg|rangoo.png)',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+        ],
       },
     ];
   },

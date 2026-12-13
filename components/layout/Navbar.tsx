@@ -24,9 +24,10 @@ export default function Navbar() {
   useEffect(() => {
     setMounted(true);
 
-    // Sync live system CMS settings & coupons from API across sessions & devices
+    // Sync live system CMS settings, coupons & DB products from API across sessions & devices
     useAdminStore.getState().fetchSiteSettings();
     useAdminStore.getState().fetchCoupons();
+    useAdminStore.getState().fetchProducts();
 
     const supabase = createClient();
 
@@ -136,7 +137,7 @@ export default function Navbar() {
               className="w-10 h-10 rounded-full bg-gradient-to-tr from-orange-100 via-amber-50 to-pink-50 p-1 border border-orange-200/80 shadow-sm flex items-center justify-center overflow-hidden shrink-0"
             >
               <Image 
-                src="/logo.png" 
+                src="/logo.webp" 
                 alt="Rangaroo Logo" 
                 width={38} 
                 height={38} 

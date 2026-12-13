@@ -64,13 +64,13 @@ const IMAGE_SIZES: Record<RangooSize, string> = {
 };
 
 const PARTS = {
-  tail: '/mascot/parts/tail_rainbow.png',
-  torso: '/mascot/parts/torso_overalls.png',
-  armBrush: '/mascot/parts/arm_right_brush.png',
-  armPalette: '/mascot/parts/arm_left_palette.png',
-  earLeft: '/mascot/parts/ear_left.png',
-  earRight: '/mascot/parts/ear_right.png',
-  head: '/mascot/parts/head_base.png',
+  tail: '/mascot/parts/tail_rainbow.webp',
+  torso: '/mascot/parts/torso_overalls.webp',
+  armBrush: '/mascot/parts/arm_right_brush.webp',
+  armPalette: '/mascot/parts/arm_left_palette.webp',
+  earLeft: '/mascot/parts/ear_left.webp',
+  earRight: '/mascot/parts/ear_right.webp',
+  head: '/mascot/parts/head_base.webp',
 } as const;
 
 // Measured pure-white eye socket geometry on the 600x600 puppet stage
@@ -337,6 +337,9 @@ export default function RangooRive({
     </div>
   );
 
+  const partLoading = size === 'hero' ? 'eager' : 'lazy';
+  const partFetchPriority = size === 'hero' ? 'auto' : 'low';
+
   // Jump / squash-and-stretch keyframes for jump_rig
   const rigAnimate = prefersReducedMotion
     ? undefined
@@ -510,6 +513,9 @@ export default function RangooRive({
             <motion.img
               src={PARTS.tail}
               alt=""
+              loading={partLoading}
+              decoding="async"
+              fetchPriority={partFetchPriority}
               draggable={false}
               onError={handlePartError}
               animate={
@@ -540,6 +546,9 @@ export default function RangooRive({
             <motion.img
               src={PARTS.armBrush}
               alt=""
+              loading={partLoading}
+              decoding="async"
+              fetchPriority={partFetchPriority}
               draggable={false}
               onError={handlePartError}
               animate={brushAnimate}
@@ -558,6 +567,9 @@ export default function RangooRive({
             <motion.img
               src={PARTS.armPalette}
               alt=""
+              loading={partLoading}
+              decoding="async"
+              fetchPriority={partFetchPriority}
               draggable={false}
               onError={handlePartError}
               animate={
@@ -584,6 +596,9 @@ export default function RangooRive({
             <motion.img
               src={PARTS.torso}
               alt=""
+              loading={partLoading}
+              decoding="async"
+              fetchPriority={partFetchPriority}
               draggable={false}
               onError={handlePartError}
               animate={
@@ -642,6 +657,9 @@ export default function RangooRive({
                 <motion.img
                   src={PARTS.earLeft}
                   alt=""
+                  loading={partLoading}
+                  decoding="async"
+                  fetchPriority={partFetchPriority}
                   draggable={false}
                   onError={handlePartError}
                   animate={
@@ -673,6 +691,9 @@ export default function RangooRive({
                 <motion.img
                   src={PARTS.earRight}
                   alt=""
+                  loading={partLoading}
+                  decoding="async"
+                  fetchPriority={partFetchPriority}
                   draggable={false}
                   onError={handlePartError}
                   animate={
@@ -701,10 +722,13 @@ export default function RangooRive({
                   className="absolute max-w-none"
                 />
 
-                {/* Head Base PNG (cleaned version with pure-white eye sockets) */}
+                {/* Head Base WebP (cleaned version with pure-white eye sockets) */}
                 <img
                   src={PARTS.head}
                   alt=""
+                  loading={partLoading}
+                  decoding="async"
+                  fetchPriority={partFetchPriority}
                   draggable={false}
                   onError={handlePartError}
                   style={{

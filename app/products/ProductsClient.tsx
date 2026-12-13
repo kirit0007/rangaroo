@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { products as defaultProducts, categories } from '@/data/products';
 import { useAdminStore } from '@/store/adminStore';
@@ -8,6 +8,7 @@ import ProductCard from '@/components/product/ProductCard';
 import RangooRive from '@/components/mascot/RangooRive';
 import { ChevronDown } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
+import type { Product } from '@/types';
 
 const CATEGORY_SLUG_MAP: Record<string, string> = {
   'mini-paint-kit': 'Mini Kit',
@@ -30,16 +31,37 @@ const SORT_OPTIONS = [
   { label: 'Price: High to Low', value: 'price_desc' },
 ];
 
-function ProductsContent() {
+function CategoryParamSync({ onSelect }: { onSelect: (cat: string) => void }) {
   const searchParams = useSearchParams();
   const initialCategory = searchParams.get('category');
-  
-  const adminProducts = useAdminStore((state) => state.products);
-  const products = adminProducts && adminProducts.length > 0 ? adminProducts : defaultProducts;
 
-  const [activeCategory, setActiveCategory] = useState<string>(
-    initialCategory ? CATEGORIES.find(c => c.toLowerCase().replace(' ', '-') === initialCategory) || 'All' : 'All'
-  );
+  useEffect(() => {
+    if (!initialCategory) return;
+    const mapped =
+      CATEGORY_SLUG_MAP[initialCategory.toLowerCase()] ||
+      CATEGORIES.find((c) => c.toLowerCase().replace(' ', '-') === initialCategory.toLowerCase());
+    if (mapped) {
+      onSelect(mapped);
+    }
+  }, [initialCategory, onSelect]);
+
+  return null;
+}
+
+export default function ProductsClient({
+  initialProducts,
+}: {
+  initialProducts?: Product[];
+}) {
+  const adminProducts = useAdminStore((state) => state.products);
+  const products =
+    adminProducts && adminProducts.length > 0
+      ? adminProducts
+      : initialProducts && initialProducts.length > 0
+        ? initialProducts
+        : defaultProducts;
+
+  const [activeCategory, setActiveCategory] = useState<string>('All');
   const [activeAge, setActiveAge] = useState<string>('All');
   const [sortBy, setSortBy] = useState<string>('default');
   const [isSortOpen, setIsSortOpen] = useState(false);
@@ -71,6 +93,9 @@ function ProductsContent() {
 
   return (
     <div className="min-h-screen bg-[#FFFDF9] pt-28 pb-20">
+      <Suspense fallback={null}>
+        <CategoryParamSync onSelect={setActiveCategory} />
+      </Suspense>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Page Header */}
@@ -208,17 +233,5 @@ function ProductsContent() {
 
       </div>
     </div>
-  );
-}
-
-export default function ProductsClient() {
-  return (
-    <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-[#FFF9F2]">
-        <div className="text-center font-bold text-orange-500">Loading products...</div>
-      </div>
-    }>
-      <ProductsContent />
-    </Suspense>
   );
 }

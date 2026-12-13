@@ -9,9 +9,28 @@ export async function GET() {
     const { data: dbProducts, error } = await supabase
       .from('products')
       .select('*')
+      .eq('is_active', true)
       .order('created_at', { ascending: false });
 
-    if (!error && dbProducts && dbProducts.length > 0) {
+    if (error) {
+      console.error('[GET /api/products] Supabase query error:', error.message);
+      return NextResponse.json({ products: [], source: 'error_fallback' }, { status: 500 });
+    }
+
+    if (dbProducts && dbProducts.length > 0) {
+      const parseArray = (val: unknown, fallback: string[]) => {
+        if (Array.isArray(val)) return val;
+        if (typeof val === 'string') {
+          try {
+            const parsed = JSON.parse(val);
+            return Array.isArray(parsed) ? parsed : fallback;
+          } catch {
+            return fallback;
+          }
+        }
+        return fallback;
+      };
+
       const formattedProducts: Product[] = dbProducts.map((row: any) => ({
         id: row.id,
         name: row.name,
@@ -22,8 +41,8 @@ export async function GET() {
         compareAtPrice: row.compare_at_price ? Number(row.compare_at_price) : undefined,
         categoryId: row.category_id || 'fun-paint-kit',
         collectionId: row.collection_id || 'dinosaur',
-        images: typeof row.images === 'string' ? JSON.parse(row.images) : (row.images || ['/logo.png']),
-        kitContents: typeof row.kit_contents === 'string' ? JSON.parse(row.kit_contents) : (row.kit_contents || []),
+        images: parseArray(row.images, ['/logo.webp']),
+        kitContents: parseArray(row.kit_contents, []),
         ageGroup: row.age_group || '5+',
         difficulty: row.difficulty || 'beginner',
         paintType: row.paint_type || 'Tempera (Washable)',
@@ -33,15 +52,16 @@ export async function GET() {
         stockQuantity: Math.max(0, Number(row.stock ?? row.stock_quantity ?? 0) - Number(row.reserved_quantity ?? 0)),
         isActive: row.is_active !== false,
         isFeatured: row.is_featured === true,
-        tags: typeof row.tags === 'string' ? JSON.parse(row.tags) : (row.tags || []),
+        tags: parseArray(row.tags, []),
       }));
 
       return NextResponse.json({ products: formattedProducts, source: 'supabase' });
     }
 
     return NextResponse.json({ products: [], source: 'empty' });
-  } catch {
-    return NextResponse.json({ products: [], source: 'error_fallback' });
+  } catch (err: unknown) {
+    console.error('[GET /api/products] Unexpected error:', err);
+    return NextResponse.json({ products: [], source: 'error_fallback' }, { status: 500 });
   }
 }
 

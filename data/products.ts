@@ -449,19 +449,19 @@ Comes in a premium gift box with 2 brushes — perfect for aspiring young artist
     tags: ['princess', 'creative kit', 'premium', 'gift', 'acrylic'],
   },
   {
-    id: 'creative-harry-potter-kit',
-    name: 'Creative Harry Potter Paint Kit',
-    slug: 'creative-harry-potter-paint-kit',
+    id: 'creative-wizarding-magic-kit',
+    name: 'Creative Wizarding Magic Paint Kit',
+    slug: 'creative-wizarding-magic-paint-kit',
     shortDescription: 'Paint 3 magical wizarding figurines with premium acrylic colors!',
-    description: `Magic awaits! This enchanting Creative Paint Kit features 3 figurines from our Harry Potter Collection — inspired by the wizarding world, ready to be painted in magical colors.
+    description: `Magic awaits! This enchanting Creative Paint Kit features 3 figurines from our Wizarding Magic Collection — inspired by a spellbinding fantasy world, ready to be painted in magical colors.
 
-With 6 premium acrylic colors and 2 brushes, create spellbinding art that even Hogwarts would be proud of! Comes in a premium gift box.`,
+With 6 premium acrylic colors and 2 brushes, create enchanting art worthy of any magical academy! Comes in a premium gift box.`,
     price: 299,
     compareAtPrice: 499,
     categoryId: 'creative-paint-kit',
     collectionId: 'wizarding-magic',
     images: ['/images/products/creative-hp-1.jpg', '/images/products/creative-hp-2.jpg'],
-    kitContents: ['3 Harry Potter Figurines', '6 Acrylic Colours', '2 Paintbrushes', 'Premium Gift Box', 'Instruction Card'],
+    kitContents: ['3 Wizarding Magic Figurines', '6 Acrylic Colours', '2 Paintbrushes', 'Premium Gift Box', 'Instruction Card'],
     ageGroup: '6+',
     difficulty: 'intermediate',
     paintType: 'Acrylic (Long-lasting)',
@@ -471,7 +471,7 @@ With 6 premium acrylic colors and 2 brushes, create spellbinding art that even H
     stockQuantity: 20,
     isActive: true,
     isFeatured: true,
-    tags: ['harry potter', 'creative kit', 'premium', 'magical', 'acrylic'],
+    tags: ['wizarding magic', 'creative kit', 'premium', 'magical', 'acrylic'],
   },
   {
     id: 'creative-food-kit',
@@ -526,19 +526,19 @@ Comes in a premium box with 2 brushes. Perfect for young space explorers who wan
 
   // === SIGNATURE COLLECTIONS (₹499) ===
   {
-    id: 'signature-harry-potter',
-    name: 'Signature Harry Potter Collection',
-    slug: 'signature-harry-potter-collection',
-    shortDescription: 'The complete Harry Potter painting experience — all 6 figurines!',
-    description: `The ultimate wizarding painting experience! Our Signature Collection includes ALL 6 figurines from the Harry Potter Collection, 8 premium acrylic colors, 2 brushes, a beautiful premium gift box, thank you card, and instruction card.
+    id: 'signature-wizarding-magic',
+    name: 'Signature Wizarding Magic Collection',
+    slug: 'signature-wizarding-magic-collection',
+    shortDescription: 'The complete Wizarding Magic painting experience — all 6 figurines!',
+    description: `The ultimate wizarding painting experience! Our Signature Collection includes ALL 6 figurines from the Wizarding Magic Collection, 8 premium acrylic colors, 2 brushes, a beautiful premium gift box, thank you card, and instruction card.
 
-This is the perfect gift for Harry Potter fans and aspiring artists. Create an entire magical world, one brushstroke at a time. The premium acrylic colors ensure vibrant, long-lasting results that will look amazing on display.`,
+This is the perfect gift for fantasy lovers and aspiring young artists. Create an entire magical world, one brushstroke at a time. The premium acrylic colors ensure vibrant, long-lasting results that will look amazing on display.`,
     price: 499,
     compareAtPrice: 899,
     categoryId: 'signature-collection',
     collectionId: 'wizarding-magic',
     images: ['/images/products/sig-hp-1.jpg', '/images/products/sig-hp-2.jpg'],
-    kitContents: ['All 6 Harry Potter Figurines', '8 Acrylic Colours', '2 Paintbrushes', 'Premium Gift Box', 'Thank You Card', 'Instruction Card'],
+    kitContents: ['All 6 Wizarding Magic Figurines', '8 Acrylic Colours', '2 Paintbrushes', 'Premium Gift Box', 'Thank You Card', 'Instruction Card'],
     ageGroup: '6+',
     difficulty: 'intermediate',
     paintType: 'Acrylic (Premium)',
@@ -548,7 +548,7 @@ This is the perfect gift for Harry Potter fans and aspiring artists. Create an e
     stockQuantity: 15,
     isActive: true,
     isFeatured: true,
-    tags: ['harry potter', 'signature', 'premium', 'complete collection', 'gift', 'best value'],
+    tags: ['wizarding magic', 'signature', 'premium', 'complete collection', 'gift', 'best value'],
   },
   {
     id: 'signature-princess',

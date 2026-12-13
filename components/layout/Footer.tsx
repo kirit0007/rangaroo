@@ -26,7 +26,7 @@ export default function Footer() {
           {/* Brand Section */}
           <div className="space-y-4">
             <Link href="/" className="flex items-center gap-2">
-              <Image src="/logo.png" alt="Rangaroo Logo" width={48} height={48} />
+              <Image src="/logo.webp" alt="Rangaroo Logo" width={48} height={48} />
               <span className="font-heading font-bold text-3xl text-white">Rangaroo</span>
             </Link>
             <p className="text-gray-400 italic text-sm">{siteSettings.footerTagline || '"Paint. Create. Imagine."'}</p>

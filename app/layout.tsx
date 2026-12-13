@@ -37,16 +37,16 @@ export const metadata: Metadata = {
     siteName: 'Rangaroo',
     images: [
       {
-        url: '/logo.png',
+        url: '/og-image.jpg',
         width: 1200,
         height: 630,
-        alt: 'Rangaroo DIY Paint Kits',
+        alt: 'Rangaroo DIY Paint Kits for Kids',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    images: ['/logo.png'],
+    images: ['/og-image.jpg'],
   },
   robots: {
     index: true,
@@ -64,7 +64,7 @@ export default function RootLayout({
     '@type': 'Organization',
     name: 'Rangaroo',
     url: 'https://www.rangaroo.store',
-    logo: 'https://www.rangaroo.store/logo.png',
+    logo: 'https://www.rangaroo.store/logo.webp',
     sameAs: ['https://wa.me/918793687379'],
     contactPoint: {
       '@type': 'ContactPoint',

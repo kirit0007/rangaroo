@@ -59,6 +59,10 @@ export default function CollectionClient({ initialCollection, initialProducts }:
     return emojis[slug] || '🎨';
   };
 
+  const displayName = collection.name.endsWith('Collection')
+    ? collection.name
+    : `${collection.name} Collection`;
+
   return (
     <div className="min-h-screen bg-[#FFFDF9] pt-28 pb-20">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -88,7 +92,7 @@ export default function CollectionClient({ initialCollection, initialProducts }:
             transition={{ delay: 0.1 }}
             className="text-3xl md:text-5xl font-heading font-extrabold text-gray-900 mb-3 relative z-10"
           >
-            {collection.name} Collection
+            {displayName}
           </motion.h1>
           
           <motion.p 
@@ -97,7 +101,7 @@ export default function CollectionClient({ initialCollection, initialProducts }:
             transition={{ delay: 0.2 }}
             className="text-sm sm:text-base text-gray-600 max-w-2xl relative z-10 leading-relaxed font-medium"
           >
-            {collection.description} Explore our hand-picked selection of {collection.name.toLowerCase()} themed painting kits. Safe, non-toxic, and ready to paint straight out of the box!
+            {collection.description} Explore our hand-picked selection of {displayName.toLowerCase()} themed painting kits. Safe, non-toxic, and ready to paint straight out of the box!
           </motion.p>
         </div>
 

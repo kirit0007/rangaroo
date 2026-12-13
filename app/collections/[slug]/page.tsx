@@ -13,14 +13,18 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     };
   }
 
+  const displayName = collection.name.endsWith('Collection')
+    ? collection.name
+    : `${collection.name} Collection`;
+
   return {
-    title: `${collection.name} Collection | Rangaroo DIY Paint Kits`,
-    description: collection.description || `Explore our hand-picked selection of ${collection.name.toLowerCase()} themed painting kits.`,
-    alternates: { canonical: `/collections/${slug}` },
+    title: `${displayName} | Rangaroo DIY Paint Kits`,
+    description: collection.description || `Explore our hand-picked selection of ${displayName.toLowerCase()} themed painting kits.`,
+    alternates: { canonical: `/collections/${collection.slug}` },
     openGraph: {
-      title: `${collection.name} Collection | Rangaroo`,
-      description: collection.description || `Explore our hand-picked selection of ${collection.name.toLowerCase()} themed painting kits.`,
-      url: `/collections/${slug}`,
+      title: `${displayName} | Rangaroo`,
+      description: collection.description || `Explore our hand-picked selection of ${displayName.toLowerCase()} themed painting kits.`,
+      url: `/collections/${collection.slug}`,
     },
   };
 }
@@ -33,6 +37,9 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     notFound();
   }
 
+  const displayName = collection.name.endsWith('Collection')
+    ? collection.name
+    : `${collection.name} Collection`;
   const products = getProductsByCollection(collection.id);
 
   const breadcrumbJsonLd = {
@@ -41,7 +48,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.rangaroo.store' },
       { '@type': 'ListItem', position: 2, name: 'Collections', item: 'https://www.rangaroo.store/collections' },
-      { '@type': 'ListItem', position: 3, name: `${collection.name} Collection`, item: `https://www.rangaroo.store/collections/${slug}` },
+      { '@type': 'ListItem', position: 3, name: displayName, item: `https://www.rangaroo.store/collections/${collection.slug}` },
     ],
   };
 
