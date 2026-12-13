@@ -16,16 +16,17 @@ export default function FreeShippingBar({
   threshold = 499,
   className = '',
 }: FreeShippingBarProps) {
-  const isUnlocked = currentSubtotal >= threshold;
-  const remaining = Math.max(0, threshold - currentSubtotal);
-  const progressPercent = Math.min(100, Math.round((currentSubtotal / threshold) * 100));
+  const isDisabled = !threshold || threshold <= 0;
+  const isUnlocked = !isDisabled && currentSubtotal >= threshold;
+  const remaining = isDisabled ? 0 : Math.max(0, threshold - currentSubtotal);
+  const progressPercent = isDisabled ? 0 : Math.min(100, Math.round((currentSubtotal / threshold) * 100));
   const prevUnlockedRef = useRef<boolean>(isUnlocked);
 
   useEffect(() => {
     const wasUnlocked = prevUnlockedRef.current;
     prevUnlockedRef.current = isUnlocked;
 
-    if (!wasUnlocked && isUnlocked) {
+    if (!isDisabled && !wasUnlocked && isUnlocked) {
       const prefersReducedMotion =
         typeof window !== 'undefined' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -40,7 +41,9 @@ export default function FreeShippingBar({
         });
       }
     }
-  }, [isUnlocked]);
+  }, [isUnlocked, isDisabled]);
+
+  if (isDisabled) return null;
 
   return (
     <div

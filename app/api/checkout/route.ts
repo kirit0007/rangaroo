@@ -1,4 +1,5 @@
 import { getGuestTrackingHmacSecret, PRIMARY_GUEST_TRACKING_KEY_VERSION, validateIdentifier } from '@/lib/security/validators';
+import { computeCheckoutShippingFee } from '@/lib/shipping/shippingRules';
 import { products as defaultProducts } from '@/data/products';
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
@@ -225,9 +226,23 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Step 3: Calculate base totals server-side
+    // Step 3: Calculate base totals server-side using authoritative shipping rules & site settings
     const subtotal = validatedItems.reduce((sum, i) => sum + i.totalPrice, 0);
-    const shippingFee = subtotal >= 499 ? 0 : 60;
+    let shippingRulesRaw: any = null;
+    let globalSettingsRaw: any = null;
+    try {
+      const { data: settingsRows } = await supabase
+        .from('site_settings')
+        .select('id, settings')
+        .in('id', ['shipping_rules', 'global']);
+      for (const row of settingsRows || []) {
+        if (row.id === 'shipping_rules') shippingRulesRaw = row.settings;
+        if (row.id === 'global') globalSettingsRaw = row.settings;
+      }
+    } catch {
+      // Fallback to default shipping computation
+    }
+    const shippingFee = computeCheckoutShippingFee(subtotal, shippingRulesRaw, globalSettingsRaw);
     const giftWrapFee = isGiftWrapped ? 30 : 0;
     const taxAmount = 0;
 

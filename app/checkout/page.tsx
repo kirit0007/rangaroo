@@ -45,8 +45,12 @@ export default function CheckoutPage() {
   const giftMessage = useCartStore((state) => state.giftMessage);
   const storeAppliedCoupon = useCartStore((state) => state.appliedCoupon);
   const setStoreAppliedCoupon = useCartStore((state) => state.setAppliedCoupon);
-  const getCoupon = useAdminStore((state) => state.getCoupon);
-  const freeShippingThreshold = useAdminStore((state) => state.siteSettings?.freeShippingThreshold) || 499;
+  const rawThreshold = useAdminStore((state) => state.siteSettings?.freeShippingThreshold);
+  const rawStandardRate = useAdminStore((state) => state.siteSettings?.standardShippingRate);
+  const freeShippingThreshold =
+    rawThreshold !== undefined && rawThreshold !== null ? Number(rawThreshold) : 499;
+  const standardShippingRate =
+    rawStandardRate !== undefined && rawStandardRate !== null ? Number(rawStandardRate) : 60;
 
   const [mounted, setMounted] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
@@ -84,6 +88,7 @@ export default function CheckoutPage() {
     setMounted(true);
     useAdminStore.getState().fetchProducts(true);
     useAdminStore.getState().fetchCoupons();
+    useAdminStore.getState().fetchSiteSettings();
     if (storeAppliedCoupon) {
       fetch(`/api/coupons?code=${encodeURIComponent(storeAppliedCoupon.code)}`, { cache: 'no-store' })
         .then((res) => res.json().then((d) => ({ ok: res.ok, d })))
@@ -167,7 +172,8 @@ export default function CheckoutPage() {
     0
   );
 
-  const shippingFee = cartSubtotal >= freeShippingThreshold || items.length === 0 ? 0 : 60;
+  const hasFreeShipping = freeShippingThreshold > 0 && cartSubtotal >= freeShippingThreshold;
+  const shippingFee = items.length === 0 || hasFreeShipping ? 0 : standardShippingRate;
   const giftWrapFee = isGiftWrapped ? 30 : 0;
 
   let discountAmount = 0;
@@ -743,7 +749,7 @@ export default function CheckoutPage() {
                 <RangooRive
                   size="xs"
                   isCartEmpty={items.length === 0}
-                  hasFreeShipping={items.length > 0 && cartSubtotal >= freeShippingThreshold}
+                  hasFreeShipping={hasFreeShipping}
                   triggerEvent={mascotEvent.event}
                   triggerKey={mascotEvent.key}
                   ariaLabel="Rangoo checkout coupon and pincode helper"

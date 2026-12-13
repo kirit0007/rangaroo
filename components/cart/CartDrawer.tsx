@@ -38,6 +38,7 @@ export default function CartDrawer() {
     setMounted(true);
     useAdminStore.getState().fetchProducts(true);
     useAdminStore.getState().fetchCoupons();
+    useAdminStore.getState().fetchSiteSettings();
   }, []);
 
   useEffect(() => {
@@ -62,7 +63,12 @@ export default function CartDrawer() {
     }
   }, [productsLoadedFromDb, adminProducts, reconcileProducts]);
 
-  const freeShippingThreshold = useAdminStore((state) => state.siteSettings?.freeShippingThreshold) || 499;
+  const rawThreshold = useAdminStore((state) => state.siteSettings?.freeShippingThreshold);
+  const rawStandardRate = useAdminStore((state) => state.siteSettings?.standardShippingRate);
+  const freeShippingThreshold =
+    rawThreshold !== undefined && rawThreshold !== null ? Number(rawThreshold) : 499;
+  const standardShippingRate =
+    rawStandardRate !== undefined && rawStandardRate !== null ? Number(rawStandardRate) : 60;
 
   useEffect(() => {
     const unsubscribe = useCartStore.subscribe((state, prevState) => {
@@ -81,7 +87,7 @@ export default function CartDrawer() {
         0
       );
 
-      if (prevSubtotal < freeShippingThreshold && nextSubtotal >= freeShippingThreshold) {
+      if (freeShippingThreshold > 0 && prevSubtotal < freeShippingThreshold && nextSubtotal >= freeShippingThreshold) {
         setMascotTrigger('celebrate');
         setMascotTriggerKey((k) => k + 1);
         setMascotHint('Free delivery unlocked! 🎉');
@@ -100,7 +106,8 @@ export default function CartDrawer() {
     0
   );
 
-  const shippingFee = cartSubtotal >= freeShippingThreshold || items.length === 0 ? 0 : 60;
+  const hasFreeShipping = freeShippingThreshold > 0 && cartSubtotal >= freeShippingThreshold;
+  const shippingFee = items.length === 0 || hasFreeShipping ? 0 : standardShippingRate;
   const giftWrapFee = isGiftWrapped ? 30 : 0;
 
   // Authoritative discount calculation
@@ -227,7 +234,7 @@ export default function CartDrawer() {
                 <RangooRive
                   size="xs"
                   isCartEmpty={false}
-                  hasFreeShipping={cartSubtotal >= freeShippingThreshold}
+                  hasFreeShipping={hasFreeShipping}
                   triggerEvent={mascotTrigger}
                   triggerKey={mascotTriggerKey}
                   interactive

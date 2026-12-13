@@ -68,6 +68,7 @@ export interface ShippingRule {
   rate: number;
   isFree: boolean;
   estimatedDays: string;
+  isActive?: boolean;
 }
 
 export interface CourierConfig {

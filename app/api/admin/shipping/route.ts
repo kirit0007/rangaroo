@@ -4,6 +4,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { requireAdminPermission, logAdminAction } from '@/lib/admin/adminAuth';
 import { revalidatePath } from 'next/cache';
+import {
+  DEFAULT_ADMIN_COURIERS,
+  DEFAULT_SHIPPING_RULES,
+  deriveSummaryFromTiers,
+  extractShippingTiers,
+} from '@/lib/shipping/shippingRules';
+import { defaultSettings } from '@/app/api/settings/route';
 
 export const dynamic = 'force-dynamic';
 
@@ -138,28 +145,40 @@ export async function GET(request: NextRequest) {
     // 2. Otherwise return shipping configs and courier partners
     const supabase = createServerClient();
     let shippingRules = {
-      standardShippingRate: 50,
+      standardShippingRate: 60,
       freeShippingThreshold: 499,
       expressShippingFee: 120,
       cashOnDeliveryFee: 40,
       estimatedDeliveryDaysMin: 2,
       estimatedDeliveryDaysMax: 5,
     };
+    let tiers = DEFAULT_SHIPPING_RULES;
+    let couriers = DEFAULT_ADMIN_COURIERS;
 
     try {
       const { data: row } = await supabase
         .from('site_settings')
         .select('settings')
         .eq('id', 'shipping_rules')
-        .single();
+        .maybeSingle();
 
       if (row?.settings) {
-        shippingRules = { ...shippingRules, ...row.settings };
+        if (Array.isArray(row.settings.tiers)) {
+          tiers = extractShippingTiers(row.settings);
+          const derived = deriveSummaryFromTiers(tiers, shippingRules.standardShippingRate);
+          shippingRules = { ...shippingRules, ...row.settings, ...derived };
+        } else {
+          shippingRules = { ...shippingRules, ...row.settings };
+        }
+        if (Array.isArray(row.settings.couriers)) {
+          couriers = row.settings.couriers;
+        }
       }
     } catch {}
 
     return NextResponse.json({
-      couriers: defaultCouriers,
+      couriers,
+      tiers,
       rules: shippingRules,
       trackingStages: [
         'Order Confirmed',
@@ -282,33 +301,86 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Action C: Update Shipping Rules
+    // Action C: Update Shipping Rules / Tiers / Couriers
     if (action === 'update_rules') {
-      if (!rules) {
-        return NextResponse.json({ error: 'rules payload required' }, { status: 400 });
+      const { tiers, couriers: updatedCouriers } = body;
+      if (!rules && !Array.isArray(tiers) && !Array.isArray(updatedCouriers)) {
+        return NextResponse.json({ error: 'rules, tiers, or couriers payload required' }, { status: 400 });
       }
 
-      await supabase.from('site_settings').upsert({
+      const { data: existingRow } = await supabase
+        .from('site_settings')
+        .select('settings')
+        .eq('id', 'shipping_rules')
+        .maybeSingle();
+
+      const prevSettings = existingRow?.settings && typeof existingRow.settings === 'object' ? existingRow.settings : {};
+      const nextTiers = Array.isArray(tiers) ? tiers : extractShippingTiers(prevSettings);
+      const nextCouriers = Array.isArray(updatedCouriers)
+        ? updatedCouriers
+        : Array.isArray(prevSettings.couriers)
+          ? prevSettings.couriers
+          : DEFAULT_ADMIN_COURIERS;
+
+      const derived = deriveSummaryFromTiers(nextTiers);
+      const mergedShippingSettings = {
+        ...prevSettings,
+        ...(rules && typeof rules === 'object' ? rules : {}),
+        tiers: nextTiers,
+        couriers: nextCouriers,
+        freeShippingThreshold: derived.freeShippingThreshold,
+        standardShippingRate: derived.standardShippingRate,
+      };
+
+      const { error: upsertErr } = await supabase.from('site_settings').upsert({
         id: 'shipping_rules',
-        settings: rules,
+        settings: mergedShippingSettings,
+        updated_at: new Date().toISOString(),
       });
+
+      if (upsertErr) {
+        return NextResponse.json({ error: upsertErr.message }, { status: 400 });
+      }
+
+      // Sync freeShippingThreshold & standardShippingRate into global storefront settings so cart & header stay aligned
+      if (Array.isArray(tiers)) {
+        const { data: globalRow } = await supabase
+          .from('site_settings')
+          .select('settings')
+          .eq('id', 'global')
+          .maybeSingle();
+
+        const currentGlobal = { ...defaultSettings, ...(globalRow?.settings || {}) };
+        await supabase.from('site_settings').upsert({
+          id: 'global',
+          settings: {
+            ...currentGlobal,
+            freeShippingThreshold: derived.freeShippingThreshold,
+            standardShippingRate: derived.standardShippingRate,
+          },
+          updated_at: new Date().toISOString(),
+        });
+      }
 
       await logAdminAction({
         admin: auth.admin,
         action: 'shipping.rules_updated',
         resourceType: 'shipping_rules',
         resourceId: 'shipping_rules',
-        changes: rules,
+        changes: { tiers: nextTiers, couriersCount: nextCouriers.length, summary: derived },
         ipAddress: request.headers.get('x-forwarded-for') || undefined,
         userAgent: request.headers.get('user-agent') || undefined,
       });
 
+      revalidatePath('/');
       revalidatePath('/admin/shipping');
       revalidatePath('/checkout');
 
       return NextResponse.json({
         success: true,
-        rules,
+        tiers: nextTiers,
+        couriers: nextCouriers,
+        rules: mergedShippingSettings,
       });
     }
 
