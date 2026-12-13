@@ -4,6 +4,7 @@ import { requireAdminPermission, logAdminAction } from '@/lib/admin/adminAuth';
 import { revalidatePath } from 'next/cache';
 import {
   buildProductDbUpdate,
+  deleteProductSafely,
   findProductRowByIdentifier,
   formatDbProduct,
 } from '@/lib/products/productMapper';
@@ -106,16 +107,11 @@ export async function DELETE(
       return NextResponse.json({ error: 'Product not found in database' }, { status: 404 });
     }
 
-    const { data: deleted, error } = await supabase
-      .from('products')
-      .delete()
-      .eq('id', existing.id)
-      .select()
-      .single();
-
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+    const result = await deleteProductSafely(supabase, existing.id);
+    if (result.error) {
+      return NextResponse.json({ error: result.error }, { status: result.status || 400 });
     }
+    const deleted = result.deleted;
 
     await logAdminAction({
       admin: auth.admin,

@@ -442,24 +442,38 @@ export default function ProductsAdminPage() {
 
   const handleBulkDelete = async () => {
     const ids = [...selectedProductIds];
-    if (confirm(`Are you sure you want to delete ${ids.length} selected products?`)) {
-      ids.forEach((id) => deleteProduct(id));
-      toast.success(`${ids.length} products deleted`);
+    if (!confirm(`Are you sure you want to delete ${ids.length} selected products?`)) {
+      return;
+    }
+
+    try {
+      const headers = await getAuthHeaders(false);
+      const results = await Promise.all(
+        ids.map(async (id) => {
+          const res = await fetch(`/api/admin/products/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+            headers,
+          });
+          const data = await res.json().catch(() => ({}));
+          return { id, ok: res.ok, error: data?.error };
+        })
+      );
+
+      const succeeded = results.filter((r) => r.ok).map((r) => r.id);
+      const failed = results.filter((r) => !r.ok);
+
+      succeeded.forEach((id) => deleteProduct(id));
       setSelectedProductIds([]);
 
-      try {
-        const headers = await getAuthHeaders(false);
-        await Promise.allSettled(
-          ids.map((id) =>
-            fetch(`/api/admin/products/${encodeURIComponent(id)}`, {
-              method: 'DELETE',
-              headers,
-            })
-          )
-        );
-      } catch (err) {
-        console.warn('[Products Admin] Bulk delete failed:', err);
+      if (succeeded.length > 0) {
+        await useAdminStore.getState().fetchProducts(true);
+        toast.success(`${succeeded.length} product(s) deleted`);
       }
+      if (failed.length > 0) {
+        toast.error(failed[0]?.error || `Failed to delete ${failed.length} product(s)`);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Bulk delete failed');
     }
   };
 

@@ -164,6 +164,64 @@ export async function findProductRowByIdentifier(
 }
 
 /**
+ * Deletes a product safely by verifying no active checkout reservations exist and
+ * clearing historical FK-constrained inventory_reservations / inventory_movements rows first.
+ */
+export async function deleteProductSafely(
+  supabase: ReturnType<typeof createServerClient>,
+  productId: string
+): Promise<{ deleted?: any; error?: string; status?: number }> {
+  // 1. Protect active in-flight checkouts
+  const nowIso = new Date().toISOString();
+  const { data: activeHolds } = await supabase
+    .from('inventory_reservations')
+    .select('id')
+    .eq('product_id', productId)
+    .eq('status', 'PENDING')
+    .gt('expires_at', nowIso)
+    .limit(1);
+
+  if (activeHolds && activeHolds.length > 0) {
+    return {
+      error:
+        'Cannot delete this product while a customer checkout is actively reserving stock. Wait a few minutes or hide the product instead.',
+      status: 409,
+    };
+  }
+
+  // 2. Clear historical FK references (orders store JSON line-item snapshots so order history stays intact)
+  const { error: resDelErr } = await supabase
+    .from('inventory_reservations')
+    .delete()
+    .eq('product_id', productId);
+  if (resDelErr && resDelErr.code !== '42P01') {
+    return { error: resDelErr.message, status: 400 };
+  }
+
+  const { error: movDelErr } = await supabase
+    .from('inventory_movements')
+    .delete()
+    .eq('product_id', productId);
+  if (movDelErr && movDelErr.code !== '42P01') {
+    return { error: movDelErr.message, status: 400 };
+  }
+
+  // 3. Delete product row
+  const { data: deleted, error: prodDelErr } = await supabase
+    .from('products')
+    .delete()
+    .eq('id', productId)
+    .select()
+    .single();
+
+  if (prodDelErr) {
+    return { error: prodDelErr.message, status: 400 };
+  }
+
+  return { deleted };
+}
+
+/**
  * Fetches live active products from Supabase for Server Components with static fallback on DB failure.
  */
 export async function fetchStorefrontProductsServer(): Promise<Product[]> {

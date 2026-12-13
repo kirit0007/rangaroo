@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { requireAdminPermission } from '@/lib/admin/adminAuth';
 import { revalidatePath } from 'next/cache';
-import { buildProductDbUpdate, formatDbProduct } from '@/lib/products/productMapper';
+import {
+  buildProductDbUpdate,
+  deleteProductSafely,
+  formatDbProduct,
+} from '@/lib/products/productMapper';
 
 export const dynamic = 'force-dynamic';
 
@@ -90,12 +94,18 @@ export async function DELETE(request: NextRequest) {
     }
 
     const supabase = createServerClient();
-    const { error: deleteError } = await supabase.from('products').delete().eq('id', productId);
+    const result = await deleteProductSafely(supabase, productId);
 
-    if (deleteError) {
-      console.error('[Supabase Product Delete Error]', deleteError);
-      return NextResponse.json({ error: deleteError.message || 'Database product deletion failed' }, { status: 500 });
+    if (result.error) {
+      console.error('[Supabase Product Delete Error]', result.error);
+      return NextResponse.json({ error: result.error || 'Database product deletion failed' }, { status: result.status || 500 });
     }
+
+    revalidatePath('/');
+    revalidatePath('/shop');
+    revalidatePath('/products');
+    revalidatePath('/collections');
+    revalidatePath('/admin/products');
 
     return NextResponse.json({ success: true, productId });
   } catch (error: any) {
