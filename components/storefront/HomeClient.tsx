@@ -25,9 +25,7 @@ export default function HomePage({ initialProducts }: { initialProducts?: Produc
   const coupons = useAdminStore((state) => state.coupons) || [];
 
   useEffect(() => {
-    useAdminStore.getState().fetchProducts(true);
-    useAdminStore.getState().fetchSiteSettings();
-    useAdminStore.getState().fetchCoupons();
+    useAdminStore.getState().fetchProducts();
   }, []);
 
   const catalogSource =

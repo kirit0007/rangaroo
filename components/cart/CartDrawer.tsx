@@ -36,9 +36,7 @@ export default function CartDrawer() {
 
   useEffect(() => {
     setMounted(true);
-    useAdminStore.getState().fetchProducts(true);
-    useAdminStore.getState().fetchCoupons();
-    useAdminStore.getState().fetchSiteSettings();
+    useAdminStore.getState().fetchProducts();
   }, []);
 
   useEffect(() => {

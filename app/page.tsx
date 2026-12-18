@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import HomeClient from '@/components/storefront/HomeClient';
-import { fetchStorefrontProductsServer } from '@/lib/products/productMapper';
+import { getCachedStorefrontProducts } from '@/lib/cache/cachedData';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: 'Rangaroo | DIY Paint Kits for Kids - Non-Toxic & Screen-Free Fun',
@@ -21,6 +21,6 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
-  const initialProducts = await fetchStorefrontProductsServer();
+  const initialProducts = await getCachedStorefrontProducts();
   return <HomeClient initialProducts={initialProducts} />;
 }

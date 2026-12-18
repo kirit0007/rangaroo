@@ -16,7 +16,7 @@ export default function CollectionClient({ initialCollection, initialProducts }:
   const productsLoadedFromDb = useAdminStore((state) => state.productsLoadedFromDb);
 
   useEffect(() => {
-    useAdminStore.getState().fetchProducts(true);
+    useAdminStore.getState().fetchProducts();
   }, []);
   
   const collection = useMemo(() => {

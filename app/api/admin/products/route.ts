@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { requireAdminPermission, logAdminAction } from '@/lib/admin/adminAuth';
 import { products as defaultProducts } from '@/data/products';
-import { revalidatePath } from 'next/cache';
+import { revalidateCatalogCache } from '@/lib/cache/cachedData';
 import { buildProductDbUpdate, formatDbProduct } from '@/lib/products/productMapper';
 
 export const dynamic = 'force-dynamic';
@@ -186,12 +186,7 @@ export async function POST(request: NextRequest) {
       userAgent: request.headers.get('user-agent') || undefined,
     });
 
-    revalidatePath('/');
-    revalidatePath('/shop');
-    revalidatePath('/products');
-    revalidatePath(`/products/${slug}`);
-    revalidatePath('/collections');
-    revalidatePath('/admin/products');
+    revalidateCatalogCache(slug);
 
     return NextResponse.json({
       success: true,

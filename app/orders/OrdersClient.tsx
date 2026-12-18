@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
+import { DEFAULT_SHIPPING_POLICY } from '@/lib/shipping/shippingRules';
 
 function isReturnEligible(deliveredAt?: string): boolean {
   if (!deliveredAt) return false;
@@ -367,7 +368,12 @@ export default function OrdersClient() {
                     <span>Courier Partner: {showTrackModal.courierName || 'Pending Dispatch'}</span>
                     <span>AWB: {showTrackModal.trackingNumber || 'Not Generated Yet'}</span>
                   </div>
-                  <p className="text-xs text-orange-700 font-bold mt-1">Expected Delivery: Within 2-3 Business Days</p>
+                  <p className="text-xs text-orange-700 font-bold mt-1">
+                    Expected Delivery:{' '}
+                    {(showTrackModal.shippingAddress as any)?.shippingMethod === 'express_air'
+                      ? `Fast Air Express (${DEFAULT_SHIPPING_POLICY.airEstimate})`
+                      : `Surface Shipping (${DEFAULT_SHIPPING_POLICY.surfaceEstimate})`}
+                  </p>
                 </div>
 
                 {/* Timeline */}

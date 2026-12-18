@@ -162,6 +162,17 @@ export function proxy(request: NextRequest): NextResponse | Promise<NextResponse
   return handleRequest(request, origin);
 }
 
+const AUTH_PROTECTED_PREFIXES = ['/admin', '/orders', '/profile', '/auth', '/api/admin', '/api/orders'];
+
+function requiresSupabaseSessionRefresh(request: NextRequest, pathname: string): boolean {
+  const needsAuthRoute = AUTH_PROTECTED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+  if (!needsAuthRoute) return false;
+  // Skip network call if no Supabase auth cookie is present
+  return request.cookies.getAll().some((c) => c.name.startsWith('sb-'));
+}
+
 async function handleRequest(request: NextRequest, origin: string | null): Promise<NextResponse> {
   let response = NextResponse.next({
     request: {
@@ -169,11 +180,12 @@ async function handleRequest(request: NextRequest, origin: string | null): Promi
     },
   });
 
-  // Supabase SSR Session Refresh (without forcing HttpOnly on browser auth cookies)
+  // Supabase SSR Session Refresh ONLY on auth-sensitive routes with an existing Supabase cookie
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const { pathname } = request.nextUrl;
 
-  if (supabaseUrl && supabaseAnonKey) {
+  if (supabaseUrl && supabaseAnonKey && requiresSupabaseSessionRefresh(request, pathname)) {
     const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
       cookies: {
         getAll() {
@@ -215,5 +227,9 @@ export default proxy;
 export { proxy as middleware };
 
 export const config = {
-  matcher: ['/admin/:path*', '/api/:path*', '/((?!_next/static|_next/image|favicon.ico).*)'],
+  matcher: [
+    '/admin/:path*',
+    '/api/:path*',
+    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|webp|avif|svg|gif|ico|css|js|woff|woff2|mp4)$).*)',
+  ],
 };

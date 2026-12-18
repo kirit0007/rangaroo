@@ -57,7 +57,7 @@ export default function ProductsClient({
   const productsLoadedFromDb = useAdminStore((state) => state.productsLoadedFromDb);
 
   useEffect(() => {
-    useAdminStore.getState().fetchProducts(true);
+    useAdminStore.getState().fetchProducts();
   }, []);
 
   const products =

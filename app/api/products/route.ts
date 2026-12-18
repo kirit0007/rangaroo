@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { requireAdminPermission } from '@/lib/admin/adminAuth';
-import { revalidatePath } from 'next/cache';
+import { revalidateCatalogCache } from '@/lib/cache/cachedData';
 import {
   buildProductDbUpdate,
   deleteProductSafely,
@@ -68,12 +68,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: upsertError.message || 'Database product upsert failed' }, { status: 500 });
     }
 
-    revalidatePath('/');
-    revalidatePath('/shop');
-    revalidatePath('/products');
-    revalidatePath(`/products/${dbPayload.slug || product.slug}`);
-    revalidatePath('/collections');
-    revalidatePath('/admin/products');
+    revalidateCatalogCache(dbPayload.slug || product.slug);
 
     return NextResponse.json({ success: true, product });
   } catch (error: any) {
@@ -101,11 +96,7 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: result.error || 'Database product deletion failed' }, { status: result.status || 500 });
     }
 
-    revalidatePath('/');
-    revalidatePath('/shop');
-    revalidatePath('/products');
-    revalidatePath('/collections');
-    revalidatePath('/admin/products');
+    revalidateCatalogCache();
 
     return NextResponse.json({ success: true, productId });
   } catch (error: any) {

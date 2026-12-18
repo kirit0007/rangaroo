@@ -1,32 +1,25 @@
 import { Metadata } from 'next';
-import { getProductBySlug, products as defaultProducts } from '@/data/products';
-import { createServerClient } from '@/lib/supabase/server';
+import { products as defaultProducts } from '@/data/products';
 import {
-  fetchStorefrontProductsServer,
-  findProductRowByIdentifier,
-  formatDbProduct,
-} from '@/lib/products/productMapper';
+  getCachedProductBySlug,
+  getCachedShippingConfig,
+  getCachedStorefrontProducts,
+} from '@/lib/cache/cachedData';
 import ProductClient from './ProductClient';
 import { notFound } from 'next/navigation';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 300;
+export const dynamicParams = true;
 
-async function resolveProductBySlugServer(slug: string) {
-  try {
-    const supabase = createServerClient();
-    const row = await findProductRowByIdentifier(supabase, slug);
-    if (row && row.is_active !== false) {
-      return formatDbProduct(row);
-    }
-  } catch (err) {
-    console.warn('[ProductDetailPage] DB lookup failed, falling back to static catalog:', err);
-  }
-  return defaultProducts.find((p) => p.slug === slug || p.id === slug) || getProductBySlug(slug) || null;
+export async function generateStaticParams() {
+  return defaultProducts
+    .filter((p) => p.isActive !== false && p.slug)
+    .map((p) => ({ slug: p.slug }));
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const product = await resolveProductBySlugServer(slug);
+  const product = await getCachedProductBySlug(slug);
 
   if (!product) {
     return { title: 'Product Not Found | Rangaroo' };
@@ -49,13 +42,16 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function ProductDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const product = await resolveProductBySlugServer(slug);
+  const [product, catalog, shippingConfig] = await Promise.all([
+    getCachedProductBySlug(slug),
+    getCachedStorefrontProducts(),
+    getCachedShippingConfig(),
+  ]);
 
   if (!product) {
     notFound();
   }
 
-  const catalog = await fetchStorefrontProductsServer();
   const relatedProducts = catalog
     .filter((p) => p.collectionId === product.collectionId && p.id !== product.id && p.isActive !== false)
     .slice(0, 4);
@@ -103,7 +99,11 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
       />
-      <ProductClient initialProduct={product} initialRelatedProducts={relatedProducts} />
+      <ProductClient
+        initialProduct={product}
+        initialRelatedProducts={relatedProducts}
+        initialShippingConfig={shippingConfig}
+      />
     </>
   );
 }

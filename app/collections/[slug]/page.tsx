@@ -1,10 +1,15 @@
 import { Metadata } from 'next';
-import { getCollectionBySlug } from '@/data/products';
-import { fetchStorefrontProductsServer } from '@/lib/products/productMapper';
+import { collections, getCollectionBySlug } from '@/data/products';
+import { getCachedStorefrontProducts } from '@/lib/cache/cachedData';
 import CollectionClient from './CollectionClient';
 import { notFound } from 'next/navigation';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 300;
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  return collections.map((c) => ({ slug: c.slug }));
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -43,7 +48,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   const displayName = collection.name.endsWith('Collection')
     ? collection.name
     : `${collection.name} Collection`;
-  const catalog = await fetchStorefrontProductsServer();
+  const catalog = await getCachedStorefrontProducts();
   const products = catalog.filter(
     (p) => p.collectionId === collection.id && p.isActive !== false
   );

@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { requireAdminPermission, logAdminAction } from '@/lib/admin/adminAuth';
 import { revalidatePath } from 'next/cache';
+import { revalidateShippingCache } from '@/lib/cache/cachedData';
 import {
   DEFAULT_ADMIN_COURIERS,
   DEFAULT_SHIPPING_POLICY,
@@ -406,10 +407,7 @@ export async function POST(request: NextRequest) {
         userAgent: request.headers.get('user-agent') || undefined,
       });
 
-      revalidatePath('/');
-      revalidatePath('/admin/shipping');
-      revalidatePath('/checkout');
-      revalidatePath('/shipping-policy');
+      revalidateShippingCache();
 
       return NextResponse.json({
         success: true,

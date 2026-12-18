@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { requireAdminPermission } from '@/lib/admin/adminAuth';
+import { revalidateShippingCache } from '@/lib/cache/cachedData';
 
 export const dynamic = 'force-dynamic';
 
@@ -123,6 +124,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to save site settings' }, { status: 500 });
     }
     globalSettingsStore = updatedSettings;
+    revalidateShippingCache();
 
     return NextResponse.json({
       success: true,

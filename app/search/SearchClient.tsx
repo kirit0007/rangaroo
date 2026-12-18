@@ -15,7 +15,7 @@ export default function SearchClient() {
   const productsLoadedFromDb = useAdminStore((state) => state.productsLoadedFromDb);
 
   useEffect(() => {
-    useAdminStore.getState().fetchProducts(true);
+    useAdminStore.getState().fetchProducts();
   }, []);
 
   const allProducts = (productsLoadedFromDb || (adminProducts && adminProducts.length > 0) ? adminProducts : defaultProducts)

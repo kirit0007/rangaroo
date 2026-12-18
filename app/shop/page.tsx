@@ -1,8 +1,8 @@
 import { Metadata } from 'next';
 import ProductsClient from '@/app/products/ProductsClient';
-import { fetchStorefrontProductsServer } from '@/lib/products/productMapper';
+import { getCachedStorefrontProducts } from '@/lib/cache/cachedData';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: 'Shop All DIY Craft Paint Kits | Rangaroo',
@@ -20,6 +20,6 @@ export const metadata: Metadata = {
 };
 
 export default async function ShopPage() {
-  const initialProducts = await fetchStorefrontProductsServer();
+  const initialProducts = await getCachedStorefrontProducts();
   return <ProductsClient initialProducts={initialProducts} />;
 }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
 import { requireAdminPermission, logAdminAction } from '@/lib/admin/adminAuth';
-import { revalidatePath } from 'next/cache';
+import { revalidateCatalogCache } from '@/lib/cache/cachedData';
 import {
   buildProductDbUpdate,
   deleteProductSafely,
@@ -12,14 +12,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 function revalidateStorefrontProductPaths(slug?: string | null) {
-  revalidatePath('/');
-  revalidatePath('/shop');
-  revalidatePath('/products');
-  revalidatePath('/collections');
-  revalidatePath('/admin/products');
-  if (slug) {
-    revalidatePath(`/products/${slug}`);
-  }
+  revalidateCatalogCache(slug);
 }
 
 export async function GET(

@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ChevronRight, ShoppingCart, Zap, Heart, CheckCircle2, Truck, RotateCcw, ShieldCheck, Box, Palette } from 'lucide-react';
+import { ChevronRight, ShoppingCart, Zap, Heart, CheckCircle2, Truck, Plane, RotateCcw, ShieldCheck, Box, Palette } from 'lucide-react';
 import { getProductBySlug, products as defaultProducts, categories, formatPrice, calculateDiscount } from '@/data/products';
 import { useAdminStore } from '@/store/adminStore';
 import { useCartStore } from '@/store/cartStore';
@@ -14,14 +14,28 @@ import KitContentsBreakdown from '@/components/storefront/KitContentsBreakdown';
 import VerifiedReviews from '@/components/storefront/VerifiedReviews';
 import { QuantityInputBasic } from '@/components/commerce-ui/quantity-input-basic';
 import RangooRive, { RangooTriggerEvent } from '@/components/mascot/RangooRive';
+import TermsPoliciesModal from '@/components/policies/TermsPoliciesModal';
+import type { PolicyContactInfo } from '@/components/policies/PolicyContent';
+import type { ShippingPolicyConfig, WeightShippingSlab } from '@/lib/admin/adminTypes';
+import {
+  DEFAULT_SHIPPING_POLICY,
+  DEFAULT_WEIGHT_SLABS,
+  calculateWeightShippingQuote,
+} from '@/lib/shipping/shippingRules';
 import toast from 'react-hot-toast';
 
 export default function ProductClient({
   initialProduct,
   initialRelatedProducts,
+  initialShippingConfig,
 }: {
   initialProduct: any;
   initialRelatedProducts: any[];
+  initialShippingConfig?: {
+    slabs: WeightShippingSlab[];
+    policy: ShippingPolicyConfig;
+    contact?: PolicyContactInfo;
+  };
 }) {
   const { slug } = useParams();
   const router = useRouter();
@@ -30,43 +44,72 @@ export default function ProductClient({
   const toggleWishlist = useWishlistStore((state) => state.toggleWishlist);
   const isInWishlist = useWishlistStore((state) => state.isInWishlist);
   const storeProducts = useAdminStore((state) => state.products) || defaultProducts;
+  const productsLoadedFromDb = useAdminStore((state) => state.productsLoadedFromDb);
 
   useEffect(() => {
-    useAdminStore.getState().fetchProducts(true);
+    useAdminStore.getState().fetchProducts();
   }, []);
 
   const product = useMemo(() => {
-    if (typeof slug === 'string') {
-      return storeProducts.find((p: any) => p.slug === slug || p.id === slug) || getProductBySlug(slug) || initialProduct;
+    if (productsLoadedFromDb && storeProducts.length > 0) {
+      if (typeof slug === 'string') {
+        return storeProducts.find((p: any) => p.slug === slug || p.id === slug) || initialProduct;
+      }
+      return storeProducts.find((p: any) => p.id === initialProduct?.id || (initialProduct?.slug && p.slug === initialProduct.slug)) || initialProduct;
     }
-    return storeProducts.find((p: any) => p.id === initialProduct?.id || (initialProduct?.slug && p.slug === initialProduct.slug)) || initialProduct;
-  }, [slug, storeProducts, initialProduct]);
+    return initialProduct || (typeof slug === 'string' ? getProductBySlug(slug) : null);
+  }, [slug, storeProducts, productsLoadedFromDb, initialProduct]);
 
   const relatedProducts = useMemo(() => {
-    if (product && product.collectionId) {
+    if (productsLoadedFromDb && product && product.collectionId) {
       return storeProducts
-        .filter((p: any) => p.collectionId === product.collectionId && p.id !== product.id)
+        .filter((p: any) => p.collectionId === product.collectionId && p.id !== product.id && p.isActive !== false)
         .slice(0, 4);
     }
     return initialRelatedProducts || [];
-  }, [product, storeProducts, initialRelatedProducts]);
+  }, [product, storeProducts, productsLoadedFromDb, initialRelatedProducts]);
 
   const [quantity, setQuantity] = useState(1);
   const [pincode, setPincode] = useState('');
-  const [pincodeStatus, setPincodeStatus] = useState<string | null>(null);
+  const [pincodeLocation, setPincodeLocation] = useState<{ district: string; state?: string; pin: string } | null>(null);
+  const [isCheckingPin, setIsCheckingPin] = useState(false);
+  const [policyModalOpen, setPolicyModalOpen] = useState(false);
   const [mascotEvent, setMascotEvent] = useState<{ event: RangooTriggerEvent; key: number }>({
     event: null,
     key: 0,
   });
   const [mascotTip, setMascotTip] = useState('Kid-safe, washable & ready to gift!');
 
-  const expressDeliveryDate = useMemo(() => {
-    return new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toLocaleDateString('en-IN', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-    });
-  }, []);
+  const shippingSlabs = initialShippingConfig?.slabs || DEFAULT_WEIGHT_SLABS;
+  const shippingPolicy = initialShippingConfig?.policy || DEFAULT_SHIPPING_POLICY;
+  const shippingContact = initialShippingConfig?.contact;
+
+  const parcelWeightGrams = Math.max(1, Number(product?.weightGrams || 250)) * quantity;
+  const lineSubtotal = Number(product?.price || 0) * quantity;
+
+  const surfaceQuote = useMemo(
+    () =>
+      calculateWeightShippingQuote({
+        totalWeightGrams: parcelWeightGrams,
+        subtotal: lineSubtotal,
+        method: 'surface',
+        slabs: shippingSlabs,
+        policy: shippingPolicy,
+      }),
+    [parcelWeightGrams, lineSubtotal, shippingSlabs, shippingPolicy]
+  );
+
+  const airQuote = useMemo(
+    () =>
+      calculateWeightShippingQuote({
+        totalWeightGrams: parcelWeightGrams,
+        subtotal: lineSubtotal,
+        method: 'express_air',
+        slabs: shippingSlabs,
+        policy: shippingPolicy,
+      }),
+    [parcelWeightGrams, lineSubtotal, shippingSlabs, shippingPolicy]
+  );
 
   const checkPincodeDelivery = async (pin: string) => {
     if (pin.length !== 6 || !/^\d{6}$/.test(pin)) {
@@ -75,22 +118,26 @@ export default function ProductClient({
       toast.error('Please enter a valid 6-digit Pincode');
       return;
     }
-    setPincodeStatus('Checking delivery speed...');
+    setIsCheckingPin(true);
     try {
       const res = await fetch(`https://api.postalpincode.in/pincode/${pin}`);
       const data = await res.json();
       if (data && data[0]?.Status === 'Success') {
-        const district = data[0].PostOffice[0]?.District || 'your city';
-        setPincodeStatus(`🚚 Express Delivery by ${expressDeliveryDate} to ${district} (${pin})`);
-        setMascotTip(`Yay! Express delivery to ${district}!`);
+        const postOffice = data[0].PostOffice[0];
+        const district = postOffice?.District || 'your city';
+        const state = postOffice?.State;
+        setPincodeLocation({ district, state, pin });
+        setMascotTip(`Delivering to ${district}! Choose Surface or Fast Air at checkout.`);
         setMascotEvent((prev) => ({ event: 'celebrate', key: prev.key + 1 }));
-        toast.success(`Express Delivery verified for ${district}!`);
+        toast.success(`Delivery verified for ${district} (${pin})`);
       } else {
-        setPincodeStatus(`🚚 Standard Courier Delivery available to Pincode ${pin}`);
-        setMascotTip(`Standard delivery available to ${pin}!`);
+        setPincodeLocation({ district: `Pincode ${pin}`, pin });
+        setMascotTip(`Delivery available to ${pin}!`);
       }
     } catch {
-      setPincodeStatus(`🚚 Delivery available! Expected by ${expressDeliveryDate}`);
+      setPincodeLocation({ district: `Pincode ${pin}`, pin });
+    } finally {
+      setIsCheckingPin(false);
     }
   };
 
@@ -275,7 +322,13 @@ export default function ProductClient({
                   <span className="flex items-center gap-1.5">
                     <Truck className="w-4 h-4 text-[#FF5722]" /> Check Delivery Speed
                   </span>
-                  <span className="text-emerald-700">Nationwide Express</span>
+                  <button
+                    type="button"
+                    onClick={() => setPolicyModalOpen(true)}
+                    className="text-[#FF5722] underline underline-offset-2 hover:text-[#E64A19] cursor-pointer"
+                  >
+                    Rates &amp; Policy
+                  </button>
                 </div>
                 <div className="flex items-center gap-2.5 bg-white border border-[#EFE8DE] rounded-xl px-2.5 py-1.5">
                   <RangooRive
@@ -301,16 +354,47 @@ export default function ProductClient({
                   />
                   <button
                     type="button"
+                    disabled={isCheckingPin}
                     onClick={() => checkPincodeDelivery(pincode)}
-                    className="min-h-[44px] min-w-[44px] px-4 py-2 bg-gray-900 hover:bg-black text-white rounded-xl text-xs font-bold transition-colors"
+                    className="min-h-[44px] min-w-[44px] px-4 py-2 bg-gray-900 hover:bg-black text-white rounded-xl text-xs font-bold transition-colors disabled:opacity-60"
                   >
-                    Check
+                    {isCheckingPin ? '...' : 'Check'}
                   </button>
                 </div>
-                {pincodeStatus && (
-                  <p className="text-xs font-bold text-emerald-800 flex items-center gap-1.5 pt-1">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> {pincodeStatus}
-                  </p>
+                {pincodeLocation && (
+                  <div className="pt-2 space-y-1.5 border-t border-[#EFE8DE]">
+                    <p className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      Delivery available to {pincodeLocation.district}
+                      {pincodeLocation.state ? `, ${pincodeLocation.state}` : ''} ({pincodeLocation.pin})
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px]">
+                      <div className="p-2.5 rounded-xl bg-white border border-[#EFE8DE] flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-gray-900 flex items-center gap-1">
+                            <Truck className="w-3 h-3 text-[#FF5722]" /> Surface (Standard)
+                          </div>
+                          <div className="text-gray-500">{surfaceQuote.estimatedDays}</div>
+                        </div>
+                        <span className="font-mono font-extrabold text-gray-900">
+                          {surfaceQuote.fee === 0 ? 'FREE' : `₹${surfaceQuote.fee}`}
+                        </span>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-white border border-[#EFE8DE] flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-gray-900 flex items-center gap-1">
+                            <Plane className="w-3 h-3 text-[#FF5722]" /> Fast Air (Express)
+                          </div>
+                          <div className="text-gray-500">
+                            {airQuote.available ? airQuote.estimatedDays : 'Up to 5 kg only'}
+                          </div>
+                        </div>
+                        <span className="font-mono font-extrabold text-gray-900">
+                          {airQuote.available ? `₹${airQuote.fee}` : 'N/A'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
                 )}
               </div>
 
@@ -425,6 +509,15 @@ export default function ProductClient({
           </div>
         )}
       </div>
+
+      <TermsPoliciesModal
+        isOpen={policyModalOpen}
+        initialPolicy="shipping"
+        onClose={() => setPolicyModalOpen(false)}
+        slabs={shippingSlabs}
+        policy={shippingPolicy}
+        contact={shippingContact}
+      />
     </div>
   );
 }

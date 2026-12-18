@@ -1,16 +1,9 @@
 import { Metadata } from 'next';
 import Link from 'next/link';
-import { createServerClient } from '@/lib/supabase/server';
-import {
-  DEFAULT_SHIPPING_POLICY,
-  DEFAULT_WEIGHT_SLABS,
-  extractShippingPolicy,
-  extractWeightSlabs,
-} from '@/lib/shipping/shippingRules';
-import { defaultSettings } from '@/app/api/settings/route';
+import { getCachedShippingConfig } from '@/lib/cache/cachedData';
 import PolicyContent from '@/components/policies/PolicyContent';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: 'Shipping Policy | Rangaroo',
@@ -27,48 +20,8 @@ export const metadata: Metadata = {
   },
 };
 
-async function getLiveShippingPolicyData() {
-  try {
-    const supabase = createServerClient();
-    const { data: rows } = await supabase
-      .from('site_settings')
-      .select('id, settings')
-      .in('id', ['shipping_rules', 'global']);
-
-    let shippingRaw: any = null;
-    let globalRaw: any = null;
-    for (const row of rows || []) {
-      if (row.id === 'shipping_rules') shippingRaw = row.settings;
-      if (row.id === 'global') globalRaw = row.settings;
-    }
-
-    const mergedGlobal = { ...defaultSettings, ...(globalRaw || {}) };
-    return {
-      slabs: extractWeightSlabs(shippingRaw),
-      policy: extractShippingPolicy(shippingRaw),
-      contact: {
-        phone: mergedGlobal.contactPhone,
-        whatsappNumber: mergedGlobal.whatsappNumber,
-        email: mergedGlobal.contactEmail,
-        storeName: mergedGlobal.storeName,
-      },
-    };
-  } catch {
-    return {
-      slabs: DEFAULT_WEIGHT_SLABS,
-      policy: DEFAULT_SHIPPING_POLICY,
-      contact: {
-        phone: defaultSettings.contactPhone,
-        whatsappNumber: defaultSettings.whatsappNumber,
-        email: defaultSettings.contactEmail,
-        storeName: defaultSettings.storeName,
-      },
-    };
-  }
-}
-
 export default async function ShippingPolicyPage() {
-  const { slabs, policy, contact } = await getLiveShippingPolicyData();
+  const { slabs, policy, contact } = await getCachedShippingConfig();
 
   return (
     <div className="min-h-screen bg-[#FFFDF9] pt-28 pb-20">
