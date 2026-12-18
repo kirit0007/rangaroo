@@ -1,5 +1,10 @@
 import { getGuestTrackingHmacSecret, PRIMARY_GUEST_TRACKING_KEY_VERSION, validateIdentifier } from '@/lib/security/validators';
-import { computeCheckoutShippingFee } from '@/lib/shipping/shippingRules';
+import {
+  calculateWeightShippingQuote,
+  extractShippingPolicy,
+  extractWeightSlabs,
+} from '@/lib/shipping/shippingRules';
+import type { ShippingMethodId } from '@/lib/admin/adminTypes';
 import { products as defaultProducts } from '@/data/products';
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase/server';
@@ -13,7 +18,9 @@ export async function POST(request: NextRequest) {
   try {
     const user = await getAuthenticatedUser(request);
     const body = await request.json();
-    const { items, couponCode, shippingAddress, isGiftWrapped, giftMessage } = body;
+    const { items, couponCode, shippingAddress, isGiftWrapped, giftMessage, shippingMethod: rawShippingMethod } = body;
+    const shippingMethod: ShippingMethodId =
+      rawShippingMethod === 'express_air' ? 'express_air' : 'surface';
 
     if (!items || !Array.isArray(items) || items.length === 0) {
       return NextResponse.json({ error: 'Cart items are required' }, { status: 400 });
@@ -55,7 +62,7 @@ export async function POST(request: NextRequest) {
     const supabase = createServerClient();
 
     // Helper: select authoritative product columns, falling back safely if optional columns differ
-    const PRODUCT_COLUMNS = 'id, name, slug, price, compare_at_price, stock, reserved_quantity, images, is_active';
+    const PRODUCT_COLUMNS = 'id, name, slug, price, compare_at_price, stock, reserved_quantity, images, is_active, weight_grams';
     const isMissingColumnError = (err: any) =>
       err?.code === '42703' ||
       err?.code === 'PGRST204' ||
@@ -190,7 +197,7 @@ export async function POST(request: NextRequest) {
 
     const validatedItems: Array<{
       productId: string; productName: string; productImage: string;
-      quantity: number; unitPrice: number; totalPrice: number;
+      quantity: number; unitPrice: number; totalPrice: number; weightGrams: number;
     }> = [];
 
     for (const { product, quantity: aggregatedQty } of resolvedTotals.values()) {
@@ -216,6 +223,12 @@ export async function POST(request: NextRequest) {
         images = [];
       }
 
+      const staticFallback = staticById.get(product.id) || (product.slug ? staticBySlug.get(product.slug) : undefined);
+      const unitWeightGrams = Math.max(
+        1,
+        Number(product.weight_grams ?? staticFallback?.weightGrams ?? 250)
+      );
+
       validatedItems.push({
         productId: product.id,
         productName: product.name,
@@ -223,26 +236,43 @@ export async function POST(request: NextRequest) {
         quantity: aggregatedQty,
         unitPrice: Number(product.price),
         totalPrice: Number(product.price) * aggregatedQty,
+        weightGrams: unitWeightGrams,
       });
     }
 
-    // Step 3: Calculate base totals server-side using authoritative shipping rules & site settings
+    // Step 3: Calculate base totals server-side using authoritative weight-based shipping rules
     const subtotal = validatedItems.reduce((sum, i) => sum + i.totalPrice, 0);
+    const totalWeightGrams = validatedItems.reduce((sum, i) => sum + i.weightGrams * i.quantity, 0);
     let shippingRulesRaw: any = null;
-    let globalSettingsRaw: any = null;
     try {
       const { data: settingsRows } = await supabase
         .from('site_settings')
         .select('id, settings')
-        .in('id', ['shipping_rules', 'global']);
-      for (const row of settingsRows || []) {
-        if (row.id === 'shipping_rules') shippingRulesRaw = row.settings;
-        if (row.id === 'global') globalSettingsRaw = row.settings;
-      }
+        .eq('id', 'shipping_rules')
+        .maybeSingle();
+      if (settingsRows?.settings) shippingRulesRaw = settingsRows.settings;
     } catch {
-      // Fallback to default shipping computation
+      // Fallback to default weight slabs
     }
-    const shippingFee = computeCheckoutShippingFee(subtotal, shippingRulesRaw, globalSettingsRaw);
+
+    const activeSlabs = extractWeightSlabs(shippingRulesRaw);
+    const activePolicy = extractShippingPolicy(shippingRulesRaw);
+    const shippingQuote = calculateWeightShippingQuote({
+      totalWeightGrams,
+      subtotal,
+      method: shippingMethod,
+      slabs: activeSlabs,
+      policy: activePolicy,
+    });
+
+    if (!shippingQuote.available) {
+      return NextResponse.json(
+        { error: shippingQuote.reasonIfUnavailable || 'Selected shipping method is unavailable for this parcel weight' },
+        { status: 400 }
+      );
+    }
+
+    const shippingFee = shippingQuote.fee;
     const giftWrapFee = isGiftWrapped ? 30 : 0;
     const taxAmount = 0;
 
@@ -307,7 +337,13 @@ export async function POST(request: NextRequest) {
       is_guest: isGuest,
       tracking_token_hash: isGuest ? versionedTrackingHash : null,
       tracking_token_expires_at: isGuest ? trackingExpiresAt : null,
-      shipping_address: JSON.stringify({ ...shippingAddress, isGiftWrapped: !!isGiftWrapped, giftMessage: giftMessage || '' }),
+      shipping_address: JSON.stringify({
+        ...shippingAddress,
+        isGiftWrapped: !!isGiftWrapped,
+        giftMessage: giftMessage || '',
+        shippingMethod,
+        totalWeightGrams,
+      }),
       items: JSON.stringify(validatedItems),
       created_at: new Date().toISOString(),
     };
@@ -483,6 +519,8 @@ export async function POST(request: NextRequest) {
       total: finalTotal,
       subtotal,
       shippingFee,
+      shippingMethod,
+      totalWeightGrams,
       giftWrapFee,
       discountAmount,
       amountInPaise,

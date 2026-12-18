@@ -111,6 +111,9 @@ export function buildProductDbUpdate(input: Record<string, any>, isCreate = fals
   if (input.figureCount !== undefined && !Number.isNaN(Number(input.figureCount))) {
     payload.figure_count = Number(input.figureCount);
   }
+  if (input.weightGrams !== undefined && !Number.isNaN(Number(input.weightGrams))) {
+    payload.weight_grams = Math.max(1, Math.round(Number(input.weightGrams)));
+  }
   if (input.stockQuantity !== undefined || input.stock !== undefined) {
     const rawStock = input.stockQuantity ?? input.stock;
     if (!Number.isNaN(Number(rawStock))) {
@@ -127,6 +130,7 @@ export function buildProductDbUpdate(input: Record<string, any>, isCreate = fals
     payload.description = payload.description ?? (payload.short_description || String(input.name || 'DIY Paint Kit'));
     payload.paint_type = payload.paint_type ?? 'Tempera (Washable)';
     payload.figure_count = payload.figure_count ?? 1;
+    payload.weight_grams = payload.weight_grams ?? 250;
     payload.category_id = payload.category_id || 'fun-paint-kit';
     payload.collection_id = payload.collection_id || 'dinosaur';
     payload.images = payload.images || ['/logo.png'];

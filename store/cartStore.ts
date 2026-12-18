@@ -79,6 +79,7 @@ export const useCartStore = create<CartStore>()(
                       name: product.name,
                       price: product.price,
                       image: product.images?.[0] || item.image || '/logo.png',
+                      weightGrams: product.weightGrams || item.weightGrams || 250,
                       quantity: item.quantity + qtyToAdd,
                     }
                   : item
@@ -95,6 +96,7 @@ export const useCartStore = create<CartStore>()(
                 slug: canonicalSlug,
                 price: product.price,
                 image: product.images?.[0] || '/logo.png',
+                weightGrams: product.weightGrams || 250,
                 quantity: qtyToAdd,
               },
             ],
@@ -132,17 +134,23 @@ export const useCartStore = create<CartStore>()(
                   name: authoritative.name || item.name,
                   price: authoritative.price,
                   image: authoritative.images?.[0] || item.image || '/logo.png',
+                  weightGrams: authoritative.weightGrams || item.weightGrams || staticMatch?.weightGrams || 250,
                 }
-              : item.slug
+              : item.slug && item.weightGrams
                 ? item
-                : { ...item, slug: resolvedSlug };
+                : {
+                    ...item,
+                    slug: resolvedSlug,
+                    weightGrams: item.weightGrams || staticMatch?.weightGrams || 250,
+                  };
 
             if (
               nextItem.productId !== item.productId ||
               nextItem.slug !== item.slug ||
               nextItem.price !== item.price ||
               nextItem.name !== item.name ||
-              nextItem.image !== item.image
+              nextItem.image !== item.image ||
+              nextItem.weightGrams !== item.weightGrams
             ) {
               changed = true;
             }

@@ -5,13 +5,23 @@ import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { Check, ChevronRight, Truck, CreditCard, ShoppingBag, ShieldCheck, ArrowLeft, ArrowRight, Loader2, Sparkles, Tag, X, Lock } from 'lucide-react';
+import { Check, ChevronRight, Truck, CreditCard, ShoppingBag, ShieldCheck, ArrowLeft, ArrowRight, Loader2, Sparkles, Tag, X, Lock, Plane, Scale } from 'lucide-react';
 import { useCartStore } from '@/store/cartStore';
 import { useAdminStore } from '@/store/adminStore';
 import { useAuthStore } from '@/store/authStore';
+import { products as defaultProducts } from '@/data/products';
 import toast from 'react-hot-toast';
 import FreeShippingBar from '@/components/storefront/FreeShippingBar';
 import RangooRive, { RangooTriggerEvent } from '@/components/mascot/RangooRive';
+import TermsPoliciesModal from '@/components/policies/TermsPoliciesModal';
+import type { PolicyContactInfo, PolicyType } from '@/components/policies/PolicyContent';
+import type { ShippingMethodId, ShippingPolicyConfig, WeightShippingSlab } from '@/lib/admin/adminTypes';
+import {
+  DEFAULT_SHIPPING_POLICY,
+  DEFAULT_WEIGHT_SLABS,
+  calculateWeightShippingQuote,
+  formatWeightLabel,
+} from '@/lib/shipping/shippingRules';
 
 function CheckoutItemThumbnail({ src, alt }: { src?: string; alt: string }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -45,17 +55,26 @@ export default function CheckoutPage() {
   const giftMessage = useCartStore((state) => state.giftMessage);
   const storeAppliedCoupon = useCartStore((state) => state.appliedCoupon);
   const setStoreAppliedCoupon = useCartStore((state) => state.setAppliedCoupon);
-  const rawThreshold = useAdminStore((state) => state.siteSettings?.freeShippingThreshold);
-  const rawStandardRate = useAdminStore((state) => state.siteSettings?.standardShippingRate);
-  const freeShippingThreshold =
-    rawThreshold !== undefined && rawThreshold !== null ? Number(rawThreshold) : 499;
-  const standardShippingRate =
-    rawStandardRate !== undefined && rawStandardRate !== null ? Number(rawStandardRate) : 60;
+  const adminProducts = useAdminStore((state) => state.products) || [];
+  const siteSettings = useAdminStore((state) => state.siteSettings);
 
   const [mounted, setMounted] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
   const [isLoading, setIsLoading] = useState(false);
   const [isFetchingPincode, setIsFetchingPincode] = useState(false);
+
+  // Weight-based shipping state (loaded live from /api/shipping)
+  const [shippingMethod, setShippingMethod] = useState<ShippingMethodId>('surface');
+  const [weightSlabs, setWeightSlabs] = useState<WeightShippingSlab[]>(DEFAULT_WEIGHT_SLABS);
+  const [shippingPolicy, setShippingPolicy] = useState<ShippingPolicyConfig>(DEFAULT_SHIPPING_POLICY);
+  const [policyContact, setPolicyContact] = useState<PolicyContactInfo | undefined>(undefined);
+  const [policyModalOpen, setPolicyModalOpen] = useState(false);
+  const [policyModalInitial, setPolicyModalInitial] = useState<PolicyType>('shipping');
+
+  const openPolicyModal = (type: PolicyType) => {
+    setPolicyModalInitial(type);
+    setPolicyModalOpen(true);
+  };
 
   // Promo code state (initialized from persisted Cart Drawer coupon if present)
   const [couponCode, setCouponCode] = useState('');
@@ -89,6 +108,16 @@ export default function CheckoutPage() {
     useAdminStore.getState().fetchProducts(true);
     useAdminStore.getState().fetchCoupons();
     useAdminStore.getState().fetchSiteSettings();
+
+    fetch('/api/shipping', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data) return;
+        if (Array.isArray(data.slabs) && data.slabs.length > 0) setWeightSlabs(data.slabs);
+        if (data.policy) setShippingPolicy(data.policy);
+        if (data.contact) setPolicyContact(data.contact);
+      })
+      .catch(() => {});
     if (storeAppliedCoupon) {
       fetch(`/api/coupons?code=${encodeURIComponent(storeAppliedCoupon.code)}`, { cache: 'no-store' })
         .then((res) => res.json().then((d) => ({ ok: res.ok, d })))
@@ -172,8 +201,40 @@ export default function CheckoutPage() {
     0
   );
 
-  const hasFreeShipping = freeShippingThreshold > 0 && cartSubtotal >= freeShippingThreshold;
-  const shippingFee = items.length === 0 || hasFreeShipping ? 0 : standardShippingRate;
+  const totalWeightGrams = items.reduce((acc: number, item: any) => {
+    const prodMatch =
+      adminProducts.find((p) => p.id === item.productId || (item.slug && p.slug === item.slug)) ||
+      defaultProducts.find((p) => p.id === item.productId || (item.slug && p.slug === item.slug));
+    const unitWeight = Math.max(1, Number(item.weightGrams || prodMatch?.weightGrams || 250));
+    return acc + unitWeight * (Number(item.quantity) || 1);
+  }, 0);
+
+  const surfaceQuote = calculateWeightShippingQuote({
+    totalWeightGrams,
+    subtotal: cartSubtotal,
+    method: 'surface',
+    slabs: weightSlabs,
+    policy: shippingPolicy,
+  });
+
+  const airQuote = calculateWeightShippingQuote({
+    totalWeightGrams,
+    subtotal: cartSubtotal,
+    method: 'express_air',
+    slabs: weightSlabs,
+    policy: shippingPolicy,
+  });
+
+  const effectiveShippingMethod: ShippingMethodId =
+    shippingMethod === 'express_air' && !airQuote.available ? 'surface' : shippingMethod;
+  const activeQuote = effectiveShippingMethod === 'express_air' ? airQuote : surfaceQuote;
+
+  const freeShippingThreshold =
+    shippingPolicy.enableFreeSurfaceShipping && Number(shippingPolicy.freeSurfaceThreshold) > 0
+      ? Number(shippingPolicy.freeSurfaceThreshold)
+      : 0;
+  const hasFreeShipping = freeShippingThreshold > 0 && cartSubtotal >= freeShippingThreshold && effectiveShippingMethod === 'surface';
+  const shippingFee = items.length === 0 ? 0 : activeQuote.fee;
   const giftWrapFee = isGiftWrapped ? 30 : 0;
 
   let discountAmount = 0;
@@ -319,6 +380,7 @@ export default function CheckoutPage() {
             quantity: Number(it.quantity) || 1,
           })),
           couponCode: appliedCoupon?.code || null,
+          shippingMethod: effectiveShippingMethod,
           isGiftWrapped: !!isGiftWrapped,
           giftMessage: giftMessage || '',
           shippingAddress: {
@@ -801,6 +863,93 @@ export default function CheckoutPage() {
                 )}
               </div>
 
+              {/* Shipping Method Selector (Surface vs Fast Air) */}
+              <div className="space-y-2.5 pt-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-gray-700 uppercase tracking-wider flex items-center gap-1.5">
+                    <Truck className="w-3.5 h-3.5 text-[#FF5722]" /> Shipping Method
+                  </span>
+                  <span className="text-[11px] font-mono font-semibold text-gray-500 flex items-center gap-1">
+                    <Scale className="w-3 h-3" /> {formatWeightLabel(totalWeightGrams)}
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  {/* Surface Shipping */}
+                  <label
+                    className={`flex items-start justify-between gap-3 p-3 rounded-2xl border-2 transition-all cursor-pointer ${
+                      effectiveShippingMethod === 'surface'
+                        ? 'border-[#FF5722] bg-[#FFF9F2]'
+                        : 'border-[#EFE8DE] bg-white hover:border-gray-300'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <input
+                        type="radio"
+                        name="shippingMethod"
+                        value="surface"
+                        checked={effectiveShippingMethod === 'surface'}
+                        onChange={() => setShippingMethod('surface')}
+                        className="mt-1 accent-[#FF5722]"
+                      />
+                      <div>
+                        <div className="text-xs sm:text-sm font-bold text-gray-900">
+                          Surface Shipping (Standard)
+                        </div>
+                        <div className="text-[11px] text-gray-500">
+                          {surfaceQuote.estimatedDays}
+                          {surfaceQuote.matchedSlab ? ` · ${surfaceQuote.matchedSlab.label}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="text-xs sm:text-sm font-mono font-extrabold text-gray-900 shrink-0">
+                      {surfaceQuote.fee === 0 ? (
+                        <span className="text-emerald-700">FREE</span>
+                      ) : (
+                        `₹${surfaceQuote.fee}`
+                      )}
+                    </span>
+                  </label>
+
+                  {/* Fast Air Delivery */}
+                  <label
+                    className={`flex items-start justify-between gap-3 p-3 rounded-2xl border-2 transition-all ${
+                      !airQuote.available
+                        ? 'border-gray-200 bg-gray-50 opacity-60 cursor-not-allowed'
+                        : effectiveShippingMethod === 'express_air'
+                          ? 'border-[#FF5722] bg-[#FFF9F2] cursor-pointer'
+                          : 'border-[#EFE8DE] bg-white hover:border-gray-300 cursor-pointer'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <input
+                        type="radio"
+                        name="shippingMethod"
+                        value="express_air"
+                        disabled={!airQuote.available}
+                        checked={effectiveShippingMethod === 'express_air'}
+                        onChange={() => airQuote.available && setShippingMethod('express_air')}
+                        className="mt-1 accent-[#FF5722]"
+                      />
+                      <div>
+                        <div className="text-xs sm:text-sm font-bold text-gray-900 flex items-center gap-1.5">
+                          <Plane className="w-3.5 h-3.5 text-[#FF5722]" />
+                          Fast Air Delivery (Express)
+                        </div>
+                        <div className="text-[11px] text-gray-500">
+                          {airQuote.available
+                            ? `${airQuote.estimatedDays}${airQuote.matchedSlab ? ` · ${airQuote.matchedSlab.label}` : ''}`
+                            : airQuote.reasonIfUnavailable}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="text-xs sm:text-sm font-mono font-extrabold text-gray-900 shrink-0">
+                      {airQuote.available ? `₹${airQuote.fee}` : 'N/A'}
+                    </span>
+                  </label>
+                </div>
+              </div>
+
               {/* Price Breakdown */}
               <div className="space-y-3 pt-3 border-t border-[#EFE8DE] text-sm text-gray-700 font-medium">
                 <div className="flex justify-between">
@@ -824,10 +973,21 @@ export default function CheckoutPage() {
                   </div>
                 )}
 
-                <div className="flex justify-between">
-                  <span>Shipping & Delivery</span>
+                <div className="flex justify-between items-center">
+                  <div className="flex items-center gap-1.5">
+                    <span>
+                      Shipping ({effectiveShippingMethod === 'express_air' ? 'Fast Air' : 'Surface'})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => openPolicyModal('shipping')}
+                      className="text-[11px] font-semibold text-[#FF5722] underline underline-offset-2 hover:text-[#E64A19] cursor-pointer"
+                    >
+                      Rates &amp; Policy
+                    </button>
+                  </div>
                   {shippingFee === 0 ? (
-                    <span className="font-bold text-emerald-700">FREE Express Delivery</span>
+                    <span className="font-bold text-emerald-700">FREE</span>
                   ) : (
                     <span className="font-mono font-bold text-gray-900">₹{shippingFee}</span>
                   )}
@@ -852,10 +1012,62 @@ export default function CheckoutPage() {
                   <span>Doorstep Courier</span>
                 </div>
               </div>
+
+              {/* Checkout Policy Quick Links (opens Terms & Policies Modal) */}
+              <div className="pt-3 border-t border-[#EFE8DE] flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px] font-semibold text-gray-500">
+                <button
+                  type="button"
+                  onClick={() => openPolicyModal('shipping')}
+                  className="hover:text-[#FF5722] underline underline-offset-2 cursor-pointer"
+                >
+                  Shipping policy
+                </button>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => openPolicyModal('refund')}
+                  className="hover:text-[#FF5722] underline underline-offset-2 cursor-pointer"
+                >
+                  Refund policy
+                </button>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => openPolicyModal('privacy')}
+                  className="hover:text-[#FF5722] underline underline-offset-2 cursor-pointer"
+                >
+                  Privacy policy
+                </button>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => openPolicyModal('terms')}
+                  className="hover:text-[#FF5722] underline underline-offset-2 cursor-pointer"
+                >
+                  Terms of service
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Terms and Policies Modal */}
+      <TermsPoliciesModal
+        isOpen={policyModalOpen}
+        initialPolicy={policyModalInitial}
+        onClose={() => setPolicyModalOpen(false)}
+        slabs={weightSlabs}
+        policy={shippingPolicy}
+        contact={
+          policyContact || {
+            phone: siteSettings?.contactPhone,
+            whatsappNumber: siteSettings?.whatsappNumber,
+            email: siteSettings?.contactEmail,
+            storeName: siteSettings?.storeName,
+          }
+        }
+      />
     </div>
   );
 }

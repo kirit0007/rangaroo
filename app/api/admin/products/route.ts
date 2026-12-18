@@ -146,17 +146,30 @@ export async function POST(request: NextRequest) {
       .replace(/^-+|-+$/g, '');
 
     const id = product.id || slug || `kit-${Date.now()}`;
-    const dbPayload = {
+    const dbPayload: Record<string, any> = {
       id,
       ...buildProductDbUpdate({ ...product, slug }, true),
     };
 
     const supabase = createServerClient();
-    const { data: saved, error } = await supabase
+    let { data: saved, error } = await supabase
       .from('products')
       .upsert(dbPayload)
       .select()
       .single();
+
+    if (
+      error &&
+      dbPayload.weight_grams !== undefined &&
+      /weight_grams|column .* does not exist|schema cache/i.test(String(error.message || ''))
+    ) {
+      const { weight_grams: _omit, ...withoutWeight } = dbPayload;
+      ({ data: saved, error } = await supabase
+        .from('products')
+        .upsert(withoutWeight)
+        .select()
+        .single());
+    }
 
     if (error) {
       console.error('[Admin Product Upsert DB Error]', error);

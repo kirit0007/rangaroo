@@ -81,6 +81,7 @@ export default function ProductsAdminPage() {
     categoryId: 'fun-paint-kit',
     collectionId: 'dinosaur',
     stockQuantity: 50,
+    weightGrams: 250,
     ageGroup: '5+',
     imageUrl: '/logo.png',
     images: ['/logo.png'] as string[],
@@ -154,6 +155,7 @@ export default function ProductsAdminPage() {
       categoryId: categories[0]?.id || 'fun-paint-kit',
       collectionId: collections[0]?.id || 'dinosaur',
       stockQuantity: 50,
+      weightGrams: 250,
       ageGroup: '5+',
       imageUrl: '/logo.png',
       images: ['/logo.png'],
@@ -186,6 +188,7 @@ export default function ProductsAdminPage() {
       categoryId: product.categoryId,
       collectionId: product.collectionId,
       stockQuantity: product.stockQuantity,
+      weightGrams: product.weightGrams || 250,
       ageGroup: product.ageGroup || '5+',
       imageUrl: primaryImage,
       images: initialImages,
@@ -317,7 +320,7 @@ export default function ProductsAdminPage() {
       paintType: 'Washable Acrylic Tempera',
       figureCount: 2,
       figureSize: 'medium',
-      weightGrams: 350,
+      weightGrams: Math.max(1, Math.round(Number(formData.weightGrams) || 250)),
       stockQuantity: Number(formData.stockQuantity),
       isActive: formData.isActive,
       isFeatured: formData.isFeatured,
@@ -1020,7 +1023,7 @@ export default function ProductsAdminPage() {
 
                 {modalTab === 'inventory' && (
                   <div className="space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div>
                         <label className="block font-semibold text-stone-700 mb-1">Physical Stock Quantity</label>
                         <input
@@ -1030,6 +1033,18 @@ export default function ProductsAdminPage() {
                           value={formData.stockQuantity}
                           onChange={(e) => setFormData({ ...formData, stockQuantity: Number(e.target.value) })}
                           className="w-full px-3.5 py-2 rounded-xl border border-stone-200 focus:ring-2 focus:ring-[#C85A32] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-stone-700 mb-1">Parcel Weight (grams)</label>
+                        <input
+                          type="number"
+                          min="1"
+                          required
+                          value={formData.weightGrams}
+                          onChange={(e) => setFormData({ ...formData, weightGrams: Number(e.target.value) })}
+                          className="w-full px-3.5 py-2 rounded-xl border border-stone-200 focus:ring-2 focus:ring-[#C85A32] focus:outline-none font-mono"
+                          placeholder="250"
                         />
                       </div>
                       <div>

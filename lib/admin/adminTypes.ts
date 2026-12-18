@@ -60,6 +60,8 @@ export interface InventoryMovement {
   createdAt: string;
 }
 
+export type ShippingMethodId = 'surface' | 'express_air';
+
 export interface ShippingRule {
   id: string;
   name: string;
@@ -69,6 +71,29 @@ export interface ShippingRule {
   isFree: boolean;
   estimatedDays: string;
   isActive?: boolean;
+}
+
+export interface WeightShippingSlab {
+  id: string;
+  method: ShippingMethodId;
+  label: string;
+  minWeightGrams: number;
+  maxWeightGrams: number;
+  rate: number;
+  isActive?: boolean;
+}
+
+export interface ShippingPolicyConfig {
+  originCity: string;
+  processingTime: string;
+  coverageArea: string;
+  surfaceEstimate: string;
+  surfaceExample: string;
+  airEstimate: string;
+  damageClaimHours: number;
+  lastUpdatedLabel: string;
+  enableFreeSurfaceShipping: boolean;
+  freeSurfaceThreshold: number;
 }
 
 export interface CourierConfig {

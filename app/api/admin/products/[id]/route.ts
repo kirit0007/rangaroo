@@ -63,12 +63,26 @@ export async function PATCH(
 
     const updateData = buildProductDbUpdate(body, false);
 
-    const { data: updated, error } = await supabase
+    let { data: updated, error } = await supabase
       .from('products')
       .update(updateData)
       .eq('id', existing.id)
       .select()
       .single();
+
+    if (
+      error &&
+      updateData.weight_grams !== undefined &&
+      /weight_grams|column .* does not exist|schema cache/i.test(String(error.message || ''))
+    ) {
+      const { weight_grams: _omit, ...withoutWeight } = updateData;
+      ({ data: updated, error } = await supabase
+        .from('products')
+        .update(withoutWeight)
+        .eq('id', existing.id)
+        .select()
+        .single());
+    }
 
     if (error) {
       console.error('[Admin Products PATCH DB Error]', error);

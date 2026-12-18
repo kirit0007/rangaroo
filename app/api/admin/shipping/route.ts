@@ -6,9 +6,13 @@ import { requireAdminPermission, logAdminAction } from '@/lib/admin/adminAuth';
 import { revalidatePath } from 'next/cache';
 import {
   DEFAULT_ADMIN_COURIERS,
+  DEFAULT_SHIPPING_POLICY,
   DEFAULT_SHIPPING_RULES,
-  deriveSummaryFromTiers,
+  DEFAULT_WEIGHT_SLABS,
+  deriveSummaryFromWeightConfig,
+  extractShippingPolicy,
   extractShippingTiers,
+  extractWeightSlabs,
 } from '@/lib/shipping/shippingRules';
 import { defaultSettings } from '@/app/api/settings/route';
 
@@ -142,16 +146,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(result);
     }
 
-    // 2. Otherwise return shipping configs and courier partners
+    // 2. Otherwise return shipping configs, weight slabs, policy, and courier partners
     const supabase = createServerClient();
-    let shippingRules = {
-      standardShippingRate: 60,
-      freeShippingThreshold: 499,
-      expressShippingFee: 120,
-      cashOnDeliveryFee: 40,
-      estimatedDeliveryDaysMin: 2,
-      estimatedDeliveryDaysMax: 5,
-    };
+    let slabs = DEFAULT_WEIGHT_SLABS;
+    let policy = DEFAULT_SHIPPING_POLICY;
     let tiers = DEFAULT_SHIPPING_RULES;
     let couriers = DEFAULT_ADMIN_COURIERS;
 
@@ -163,12 +161,10 @@ export async function GET(request: NextRequest) {
         .maybeSingle();
 
       if (row?.settings) {
+        slabs = extractWeightSlabs(row.settings);
+        policy = extractShippingPolicy(row.settings);
         if (Array.isArray(row.settings.tiers)) {
           tiers = extractShippingTiers(row.settings);
-          const derived = deriveSummaryFromTiers(tiers, shippingRules.standardShippingRate);
-          shippingRules = { ...shippingRules, ...row.settings, ...derived };
-        } else {
-          shippingRules = { ...shippingRules, ...row.settings };
         }
         if (Array.isArray(row.settings.couriers)) {
           couriers = row.settings.couriers;
@@ -176,10 +172,22 @@ export async function GET(request: NextRequest) {
       }
     } catch {}
 
+    const summary = deriveSummaryFromWeightConfig(slabs, policy);
+
     return NextResponse.json({
       couriers,
+      slabs,
+      policy,
       tiers,
-      rules: shippingRules,
+      rules: {
+        standardShippingRate: summary.standardShippingRate,
+        freeShippingThreshold: summary.freeShippingThreshold,
+        expressShippingFee:
+          slabs.find((s) => s.method === 'express_air' && s.isActive !== false)?.rate ?? 200,
+        cashOnDeliveryFee: 40,
+        estimatedDeliveryDaysMin: 2,
+        estimatedDeliveryDaysMax: 12,
+      },
       trackingStages: [
         'Order Confirmed',
         'Packed & Ready to Dispatch',
@@ -301,11 +309,17 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Action C: Update Shipping Rules / Tiers / Couriers
+    // Action C: Update Shipping Slabs / Policy / Couriers
     if (action === 'update_rules') {
-      const { tiers, couriers: updatedCouriers } = body;
-      if (!rules && !Array.isArray(tiers) && !Array.isArray(updatedCouriers)) {
-        return NextResponse.json({ error: 'rules, tiers, or couriers payload required' }, { status: 400 });
+      const { slabs: updatedSlabs, policy: updatedPolicy, tiers, couriers: updatedCouriers } = body;
+      if (
+        !rules &&
+        !Array.isArray(updatedSlabs) &&
+        !updatedPolicy &&
+        !Array.isArray(tiers) &&
+        !Array.isArray(updatedCouriers)
+      ) {
+        return NextResponse.json({ error: 'slabs, policy, tiers, or couriers payload required' }, { status: 400 });
       }
 
       const { data: existingRow } = await supabase
@@ -315,6 +329,17 @@ export async function POST(request: NextRequest) {
         .maybeSingle();
 
       const prevSettings = existingRow?.settings && typeof existingRow.settings === 'object' ? existingRow.settings : {};
+      const nextSlabs = Array.isArray(updatedSlabs) ? updatedSlabs : extractWeightSlabs(prevSettings);
+      const nextPolicy =
+        updatedPolicy && typeof updatedPolicy === 'object'
+          ? {
+              ...extractShippingPolicy(prevSettings),
+              ...updatedPolicy,
+              enableFreeSurfaceShipping: Boolean(updatedPolicy.enableFreeSurfaceShipping),
+              freeSurfaceThreshold: Math.max(0, Number(updatedPolicy.freeSurfaceThreshold ?? 499)),
+              damageClaimHours: Math.max(1, Number(updatedPolicy.damageClaimHours ?? 48)),
+            }
+          : extractShippingPolicy(prevSettings);
       const nextTiers = Array.isArray(tiers) ? tiers : extractShippingTiers(prevSettings);
       const nextCouriers = Array.isArray(updatedCouriers)
         ? updatedCouriers
@@ -322,10 +347,12 @@ export async function POST(request: NextRequest) {
           ? prevSettings.couriers
           : DEFAULT_ADMIN_COURIERS;
 
-      const derived = deriveSummaryFromTiers(nextTiers);
+      const derived = deriveSummaryFromWeightConfig(nextSlabs, nextPolicy);
       const mergedShippingSettings = {
         ...prevSettings,
         ...(rules && typeof rules === 'object' ? rules : {}),
+        slabs: nextSlabs,
+        policy: nextPolicy,
         tiers: nextTiers,
         couriers: nextCouriers,
         freeShippingThreshold: derived.freeShippingThreshold,
@@ -342,8 +369,8 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: upsertErr.message }, { status: 400 });
       }
 
-      // Sync freeShippingThreshold & standardShippingRate into global storefront settings so cart & header stay aligned
-      if (Array.isArray(tiers)) {
+      // Sync freeShippingThreshold & standardShippingRate into global storefront settings
+      if (Array.isArray(updatedSlabs) || updatedPolicy) {
         const { data: globalRow } = await supabase
           .from('site_settings')
           .select('settings')
@@ -367,7 +394,14 @@ export async function POST(request: NextRequest) {
         action: 'shipping.rules_updated',
         resourceType: 'shipping_rules',
         resourceId: 'shipping_rules',
-        changes: { tiers: nextTiers, couriersCount: nextCouriers.length, summary: derived },
+        changes: {
+          slabsCount: nextSlabs.length,
+          enableFreeSurfaceShipping: nextPolicy.enableFreeSurfaceShipping,
+          freeSurfaceThreshold: nextPolicy.freeSurfaceThreshold,
+          originCity: nextPolicy.originCity,
+          couriersCount: nextCouriers.length,
+          summary: derived,
+        },
         ipAddress: request.headers.get('x-forwarded-for') || undefined,
         userAgent: request.headers.get('user-agent') || undefined,
       });
@@ -375,9 +409,12 @@ export async function POST(request: NextRequest) {
       revalidatePath('/');
       revalidatePath('/admin/shipping');
       revalidatePath('/checkout');
+      revalidatePath('/shipping-policy');
 
       return NextResponse.json({
         success: true,
+        slabs: nextSlabs,
+        policy: nextPolicy,
         tiers: nextTiers,
         couriers: nextCouriers,
         rules: mergedShippingSettings,
