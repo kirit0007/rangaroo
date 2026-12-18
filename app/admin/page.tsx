@@ -28,6 +28,7 @@ import {
 } from 'recharts';
 import { useAdminStore } from '@/store/adminStore';
 import { getAdminAuthHeaders } from '@/lib/admin/useAdminSession';
+import { createClient } from '@/lib/supabase/client';
 import { products as fallbackProducts } from '@/data/products';
 import toast from 'react-hot-toast';
 
@@ -79,7 +80,7 @@ export default function AdminDashboardPage() {
       // Fall through to fallback
     }
 
-    // Fallback calculation from store state
+    // Fallback calculation from real store state only (never synthetic mock numbers)
     const daysCount = dateRange === '7d' ? 7 : dateRange === '30d' ? 30 : 90;
     const days = Array.from({ length: daysCount }, (_, i) => {
       const d = new Date();
@@ -89,60 +90,42 @@ export default function AdminDashboardPage() {
 
     const totalRev = storeOrders.reduce((sum, o) => sum + (o.total || 0), 0);
     const pendingCount = storeOrders.filter((o) => o.status === 'pending' || o.status === 'confirmed').length;
-    const aov = storeOrders.length > 0 ? Math.round(totalRev / storeOrders.length) : 249;
+    const aov = storeOrders.length > 0 ? Math.round(totalRev / storeOrders.length) : 0;
 
     const trends = days.map((dateStr) => {
       const matchingOrders = storeOrders.filter((o) => o.createdAt?.startsWith(dateStr));
       const dayRev = matchingOrders.reduce((s, o) => s + (o.total || 0), 0);
       return {
         date: new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-        revenue: dayRev || (Math.floor(Math.sin(dateStr.charCodeAt(dateStr.length - 1)) * 1200) + 1800),
-        orders: matchingOrders.length || Math.floor(Math.random() * 4) + 1,
+        revenue: dayRev,
+        orders: matchingOrders.length,
       };
     });
 
     setMetrics({
-      grossRevenue: totalRev || 42850,
-      netRevenue: Math.round((totalRev || 42850) * 0.95),
-      totalOrders: storeOrders.length || 38,
-      pendingOrders: pendingCount || 4,
+      grossRevenue: totalRev,
+      netRevenue: totalRev,
+      totalOrders: storeOrders.length,
+      pendingOrders: pendingCount,
       averageOrderValue: aov,
-      totalCustomers: Math.max(12, storeOrders.length),
+      totalCustomers: storeOrders.length,
       totalProducts: storeProducts.length,
     });
 
     setSalesTrends(trends);
 
-    // Best sellers
-    const topProducts = [...storeProducts].slice(0, 5).map((p, idx) => ({
+    const topProducts = [...storeProducts].slice(0, 5).map((p) => ({
       id: p.id,
       name: p.name,
-      soldCount: 45 - idx * 7,
-      revenue: (45 - idx * 7) * p.price,
+      soldCount: 0,
+      revenue: 0,
       image: p.images?.[0] || '/logo.png',
     }));
     setBestSellers(topProducts);
 
-    // Low stock alerts
+    // Low stock alerts (real products only)
     const lowStock = storeProducts.filter((p) => p.stockQuantity < 10).slice(0, 5);
-    setLowStockAlerts(
-      lowStock.length > 0
-        ? lowStock
-        : [
-            {
-              id: 'dino-t-rex-kit',
-              name: 'T-Rex Figurine Paint Kit',
-              stockQuantity: 3,
-              images: ['/logo.png'],
-            },
-            {
-              id: 'space-rocket-kit',
-              name: 'Cosmic Explorer Rocket Kit',
-              stockQuantity: 4,
-              images: ['/logo.png'],
-            },
-          ]
-    );
+    setLowStockAlerts(lowStock);
 
     setRecentOrders(storeOrders.slice(0, 6));
     setIsLoading(false);
@@ -151,6 +134,19 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     loadDashboardData();
   }, [loadDashboardData]);
+
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`admin-dashboard-${dateRange}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
+        loadDashboardData();
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [dateRange, loadDashboardData]);
 
   return (
     <div className="space-y-6">
