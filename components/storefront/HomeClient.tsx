@@ -16,7 +16,6 @@ import { useAdminStore } from '@/store/adminStore';
 const BASE_HERO_SPEECH_BUBBLES = [
   'Hi! Tap me or pick a paint kit! 🎨',
   '100% non-toxic & kid-safe colors! ✨',
-  'Free delivery on orders ₹499+ 🚚',
 ];
 
 export default function HomePage({ initialProducts }: { initialProducts?: Product[] }) {
@@ -39,20 +38,31 @@ export default function HomePage({ initialProducts }: { initialProducts?: Produc
   const featuredCandidates = activeCatalog.filter((p) => p.isFeatured);
   const featuredProducts = (featuredCandidates.length > 0 ? featuredCandidates : activeCatalog).slice(0, 4);
 
-  const heroSpeechBubbles = coupons.length > 0
-    ? [
-        ...BASE_HERO_SPEECH_BUBBLES,
-        `Use code ${coupons[0].code} for ${
-          coupons[0].discountType === 'fixed'
-            ? `₹${coupons[0].discountValue} off`
-            : `${coupons[0].discountValue}% off`
-        }! 🎁`,
-      ]
-    : BASE_HERO_SPEECH_BUBBLES;
-
   const items = useCartStore((state) => state.items) || [];
+  const rawFreeShippingThreshold = useAdminStore(
+    (state) => state.siteSettings?.freeShippingThreshold
+  );
   const freeShippingThreshold =
-    useAdminStore((state) => state.siteSettings?.freeShippingThreshold) || 499;
+    rawFreeShippingThreshold !== undefined && rawFreeShippingThreshold !== null
+      ? Number(rawFreeShippingThreshold)
+      : 0;
+  const isFreeShippingEnabled = freeShippingThreshold > 0;
+
+  const heroSpeechBubbles = [
+    ...BASE_HERO_SPEECH_BUBBLES,
+    ...(isFreeShippingEnabled
+      ? [`Free delivery on orders ₹${freeShippingThreshold.toLocaleString('en-IN')}+ 🚚`]
+      : ['Surface & Fast Air delivery across India! 🚚']),
+    ...(coupons.length > 0
+      ? [
+          `Use code ${coupons[0].code} for ${
+            coupons[0].discountType === 'fixed'
+              ? `₹${coupons[0].discountValue} off`
+              : `${coupons[0].discountValue}% off`
+          }! 🎁`,
+        ]
+      : []),
+  ];
   const cartSubtotal = items.reduce(
     (sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity) || 1),
     0
@@ -183,7 +193,9 @@ export default function HomePage({ initialProducts }: { initialProducts?: Produc
                 trackCursor
                 interactive
                 isCartEmpty={items.length === 0}
-                hasFreeShipping={items.length > 0 && cartSubtotal >= freeShippingThreshold}
+                hasFreeShipping={
+                  isFreeShippingEnabled && items.length > 0 && cartSubtotal >= freeShippingThreshold
+                }
                 message={heroSpeechBubbles[heroTipIdx % heroSpeechBubbles.length]}
                 onTap={() => setHeroTipIdx((prev) => (prev + 1) % heroSpeechBubbles.length)}
                 ariaLabel="Rangoo the Kangaroo Artist Mascot — hover to wave, tap to jump"
@@ -278,7 +290,9 @@ export default function HomePage({ initialProducts }: { initialProducts?: Produc
         <div className="bg-[#FFFDF9] border border-[#EFE8DE] rounded-3xl p-8 sm:p-14 text-center text-gray-900 relative overflow-hidden shadow-xs">
           <div className="relative z-10 max-w-2xl mx-auto space-y-4">
             <span className="text-xs font-extrabold uppercase tracking-wider text-[#FF5722] bg-[#FF5722]/10 px-3 py-1 rounded-full inline-block">
-              Free Shipping Across India on ₹499+
+              {isFreeShippingEnabled
+                ? `Free Shipping Across India on ₹${freeShippingThreshold.toLocaleString('en-IN')}+`
+                : 'Nationwide Shipping • Surface & Fast Air'}
             </span>
             <h2 className="text-3xl sm:text-5xl font-heading font-extrabold text-gray-900 tracking-tight">
               Ready to Spark Little Imaginations?

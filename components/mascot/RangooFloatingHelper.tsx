@@ -49,16 +49,26 @@ export default function RangooFloatingHelper() {
 
   const items = useCartStore((state) => state.items) || [];
   const isCartOpen = useCartStore((state: any) => state.isOpen ?? state.isCartOpen ?? false);
+  const coupons = useAdminStore((state) => state.coupons) || [];
+  const rawFreeShippingThreshold = useAdminStore(
+    (state) => state.siteSettings?.freeShippingThreshold
+  );
   const freeShippingThreshold =
-    useAdminStore((state) => state.siteSettings?.freeShippingThreshold) || 499;
+    rawFreeShippingThreshold !== undefined && rawFreeShippingThreshold !== null
+      ? Number(rawFreeShippingThreshold)
+      : 0;
+  const isFreeShippingEnabled = freeShippingThreshold > 0;
 
   const cartSubtotal = items.reduce(
     (sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity) || 1),
     0
   );
   const isCartEmpty = items.length === 0;
-  const hasFreeShipping = !isCartEmpty && cartSubtotal >= freeShippingThreshold;
-  const remainingForFreeShipping = Math.max(0, freeShippingThreshold - cartSubtotal);
+  const hasFreeShipping =
+    isFreeShippingEnabled && !isCartEmpty && cartSubtotal >= freeShippingThreshold;
+  const remainingForFreeShipping = isFreeShippingEnabled
+    ? Math.max(0, freeShippingThreshold - cartSubtotal)
+    : 0;
 
   const [tipIndex, setTipIndex] = useState(0);
   const [triggerEvent, setTriggerEvent] = useState<RangooTriggerEvent>(null);
@@ -81,7 +91,11 @@ export default function RangooFloatingHelper() {
         0
       );
 
-      if (prevSubtotal < freeShippingThreshold && nextSubtotal >= freeShippingThreshold) {
+      if (
+        isFreeShippingEnabled &&
+        prevSubtotal < freeShippingThreshold &&
+        nextSubtotal >= freeShippingThreshold
+      ) {
         setTriggerEvent('celebrate');
         setTriggerKey((k) => k + 1);
       } else if (nextCount > prevCount) {
@@ -91,14 +105,25 @@ export default function RangooFloatingHelper() {
     });
 
     return unsubscribe;
-  }, [freeShippingThreshold]);
+  }, [isFreeShippingEnabled, freeShippingThreshold]);
 
   const tips = useMemo(() => {
+    const couponTip =
+      coupons.length > 0
+        ? `Use code ${coupons[0].code} for ${
+            coupons[0].discountType === 'fixed'
+              ? `₹${coupons[0].discountValue} off`
+              : `${coupons[0].discountValue}% off`
+          }! 🎁`
+        : null;
+
     if (isCartEmpty) {
       return [
         'Hi! Tap me for craft tips! 🎨',
-        'Use code FIRST10 for 10% off! 🎁',
-        `Free shipping on orders ₹${freeShippingThreshold}+ 🚚`,
+        ...(couponTip ? [couponTip] : []),
+        ...(isFreeShippingEnabled
+          ? [`Free shipping on orders ₹${freeShippingThreshold.toLocaleString('en-IN')}+ 🚚`]
+          : ['Surface & Fast Air delivery across India! 🚚']),
         '100% non-toxic, washable colors ✨',
       ];
     }
@@ -106,15 +131,25 @@ export default function RangooFloatingHelper() {
       return [
         'Woohoo! Free Express Shipping unlocked! 🎉',
         'Tap me! Your kits are ready for checkout 🦘',
-        'Don’t forget code FIRST10 or CRAFT50! ✨',
+        ...(couponTip ? [couponTip] : []),
       ];
     }
     return [
-      `Add ₹${remainingForFreeShipping.toLocaleString('en-IN')} more for FREE shipping! 🚚`,
+      ...(isFreeShippingEnabled
+        ? [`Add ₹${remainingForFreeShipping.toLocaleString('en-IN')} more for FREE shipping! 🚚`]
+        : []),
       'Add gift wrap + card in your Craft Box 🎁',
+      ...(couponTip ? [couponTip] : []),
       'Tap me for another tip! 🎨',
     ];
-  }, [isCartEmpty, hasFreeShipping, freeShippingThreshold, remainingForFreeShipping]);
+  }, [
+    coupons,
+    isCartEmpty,
+    isFreeShippingEnabled,
+    hasFreeShipping,
+    freeShippingThreshold,
+    remainingForFreeShipping,
+  ]);
 
   const activeTip = tips[tipIndex % tips.length];
 
